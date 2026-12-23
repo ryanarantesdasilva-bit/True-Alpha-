@@ -116,6 +116,15 @@ button{font-family:Georgia,serif;position:relative;text-shadow:0 1px 2px #000;bo
 .ctrl{box-shadow:0 0 0 3px #1a0f16,0 0 12px #0009,inset 0 2px 0 #ffffff33,inset 0 -7px #0005!important}
 /* telas menores */
 @media(orientation:portrait) and (max-height:720px),(orientation:landscape) and (max-width:720px){.hs .roster small{font-size:7px}.pow{font-size:10px;margin:3px 0}.hs .wallet b{font-size:14px}}
+/* proporção da tela de jogo */
+#game{object-fit:cover;object-position:50% 70%}
+#hud{zoom:.72}
+#stick{width:96px;height:96px;left:14px}#stick i{left:23px;top:23px}
+#controls{left:118px;justify-content:flex-end;gap:14px}
+#controls .controlGroup{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:flex-end;gap:6px}
+#controls .controlGroup:nth-child(2){max-width:160px}
+#controls .controlGroup:last-child{max-width:180px}
+#controls .ctrl{width:48px;height:48px;opacity:.88}#controls .ctrl.big{width:60px;height:60px}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -865,7 +874,7 @@ function ready(){
   if(!AC||AC.state!=='running')return false;
   if(!bus){
     const comp=AC.createDynamicsCompressor();comp.connect(AC.destination);
-    bus=AC.createGain();bus.connect(comp);mus=AC.createGain();mus.gain.value=.55;mus.connect(comp);
+    bus=AC.createGain();bus.connect(comp);mus=AC.createGain();mus.gain.value=1.2;mus.connect(comp);
     noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
     const b=noiseBuf.getChannelData(0);for(let i=0;i<b.length;i++)b[i]=Math.random()*2-1;
   }
@@ -902,6 +911,16 @@ sound=function(f=240,d=.09){
   else if(f>=600)seq([f*.75,f,f*1.5],.07,.22,{v:.09});
   else{tone(f,d+.1,{type:'sawtooth',v:.07,to:f*2.5});noise(.2,{f:800,to:4000,v:.07})}
 };
+/* Libera o áudio já na tela inicial (no celular o toque só vale ao soltar o dedo) */
+const unlock=()=>{try{AC=AC||new AudioContext();if(AC.state!=='running')AC.resume()}catch(e){}};
+for(const ev of ['pointerup','touchend','click','keydown'])addEventListener(ev,unlock,true);
+unlock();
+/* Na fase: tela cheia e deitada, para sobrar espaço */
+addEventListener('click',e=>{
+  const b=e.target.closest('#panel button');
+  if(!b||!/FASE|JOGAR|DUELO/.test(b.textContent)||!matchMedia('(pointer:coarse)').matches||document.fullscreenElement)return;
+  document.documentElement.requestFullscreen?.().then(()=>screen.orientation.lock?.('landscape')).catch(()=>{});
+},true);
 const potion0=usePotion,victory0=victory,defeat0=defeat;
 usePotion=window.usePotion=function(){const had=data.potions;potion0();if(data.potions<had)play('potion')};
 victory=function(){victory0();play('victory')};
