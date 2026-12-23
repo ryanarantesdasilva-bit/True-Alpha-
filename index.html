@@ -859,6 +859,93 @@ heroes[5].weapon='Garras';if(data.aw&&data.aw.Machado&&!data.aw.Garras)data.aw.G
 looks[5].k='wolf';
 heroes.forEach((h,i)=>{h.cost=0;if(!data.unlocked.includes(i))data.unlocked.push(i)});
 showPanel('home');drawBackground(0);save();
+{
+let bus,mus,noiseBuf,step=0,next=0,track='';
+function ready(){
+  if(!AC||AC.state!=='running')return false;
+  if(!bus){
+    const comp=AC.createDynamicsCompressor();comp.connect(AC.destination);
+    bus=AC.createGain();bus.connect(comp);mus=AC.createGain();mus.gain.value=.55;mus.connect(comp);
+    noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
+    const b=noiseBuf.getChannelData(0);for(let i=0;i<b.length;i++)b[i]=Math.random()*2-1;
+  }
+  return true;
+}
+function tone(f,d,{type='triangle',v=.1,to,at=AC.currentTime,out=bus,a=.008}={}){
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;
+  o.frequency.setValueAtTime(f,at);if(to)o.frequency.exponentialRampToValueAtTime(to,at+d);
+  g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(v,at+a);g.gain.exponentialRampToValueAtTime(.0001,at+d);
+  o.connect(g);g.connect(out);o.start(at);o.stop(at+d+.02);
+}
+function noise(d,{f=1500,to,v=.12,type='bandpass',at=AC.currentTime,out=bus}={}){
+  const s=AC.createBufferSource(),q=AC.createBiquadFilter(),g=AC.createGain();s.buffer=noiseBuf;q.type=type;
+  q.frequency.setValueAtTime(f,at);if(to)q.frequency.exponentialRampToValueAtTime(to,at+d);
+  g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(.0001,at+d);
+  s.connect(q);q.connect(g);g.connect(out);s.start(at);s.stop(at+d+.02);
+}
+const seq=(notes,gap,d,o={})=>notes.forEach((n,i)=>tone(n,d,{...o,at:AC.currentTime+i*gap}));
+const FX={
+  jump:()=>tone(220,.16,{type:'square',v:.05,to:520}),
+  potion:()=>seq([440,554,659,880],.06,.18,{v:.09}),
+  click:()=>tone(660,.05,{v:.05,to:440}),
+  victory:()=>seq([523,659,784,1047,784,1047],.14,.4,{v:.12}),
+  defeat:()=>seq([330,294,262,196],.25,.6,{type:'sawtooth',v:.07})
+};
+const play=n=>{if(!data.muted&&ready())FX[n]()};
+/* Troca os bipes antigos por efeitos melhores */
+sound=function(f=240,d=.09){
+  if(data.muted||!ready())return;
+  if(f>=200&&f<=300&&d<=.08){noise(.14,{f:f*12,to:f*3,v:.16});tone(f,.08,{type:'square',v:.03,to:f/2})}
+  else if(f<=120){tone(f*1.6,d+.25,{type:'sawtooth',v:.12,to:35});noise(d+.15,{f:600,to:80,type:'lowpass',v:.2})}
+  else if(f===900&&d<.05){tone(1800,.12,{type:'square',v:.04});tone(2710,.1,{v:.05})}
+  else if(f===520){noise(.12,{f:900,to:200,v:.18});tone(380,.18,{type:'square',v:.05,to:90})}
+  else if(f>=600)seq([f*.75,f,f*1.5],.07,.22,{v:.09});
+  else{tone(f,d+.1,{type:'sawtooth',v:.07,to:f*2.5});noise(.2,{f:800,to:4000,v:.07})}
+};
+const potion0=usePotion,victory0=victory,defeat0=defeat;
+usePotion=window.usePotion=function(){const had=data.potions;potion0();if(data.potions<had)play('potion')};
+victory=function(){victory0();play('victory')};
+defeat=function(){defeat0();play('defeat')};
+let y=0;
+setInterval(()=>{const p=game.on&&game.player;if(!p)return;if(p.vy<-400&&y>=-400)play('jump');y=p.vy},30);
+addEventListener('click',e=>{if(e.target.closest('#menu button'))play('click')},true);
+/* Música: três temas originais em tom menor */
+const hz=n=>440*Math.pow(2,(n-69)/12);
+const T={
+  menu:{bpm:72,roots:[45,41,43,40],mel:[69,0,72,0,76,0,74,72,71,0,69,0,68,0,0,0],drums:false},
+  game:{bpm:112,roots:[45,45,41,43],mel:[69,72,76,72,74,0,72,71,69,0,64,0,67,69,71,0],drums:true},
+  boss:{bpm:140,roots:[40,41,40,38],mel:[76,0,75,76,0,71,0,72,76,0,77,76,0,71,69,68],drums:true}
+};
+function beat(t,i,at,s){
+  const bar=(i/8|0)%4,r=t.roots[bar],k=i%8,n=t.mel[(bar%2)*8+k];
+  if(k===0)for(const x of [12,15,19])tone(hz(r+x),s*8,{v:.028,at,out:mus,a:s*2});
+  if(k%2===0)tone(hz(r),s*1.7,{v:.11,at,out:mus});
+  if(n)tone(hz(n),s*1.8,{type:t.drums?'square':'sine',v:t.drums?.028:.07,at,out:mus});
+  if(t.drums){
+    if(k%4===0)tone(130,.14,{type:'sine',v:.2,to:45,at,out:mus});
+    if(k%4===2)noise(.1,{f:1800,v:.07,at,out:mus});
+    if(k%2)noise(.04,{f:7000,type:'highpass',v:.035,at,out:mus});
+  }
+}
+setInterval(()=>{
+  if(!ready())return;
+  if(data.muted||data.musicOff||document.hidden||(game.on&&game.paused)){next=0;return}
+  const now=game.on?(game.boss?'boss':'game'):'menu';
+  if(now!==track){track=now;step=0;next=0}
+  const t=T[now],s=30/t.bpm;
+  if(next<AC.currentTime)next=AC.currentTime+.05;
+  while(next<AC.currentTime+.2){beat(t,step++,next,s);next+=s}
+},50);
+document.addEventListener('visibilitychange',()=>{if(!AC)return;document.hidden?AC.suspend():AC.resume()});
+/* Botão de música nas configurações */
+new MutationObserver(()=>{
+  const p=document.getElementById('panel');
+  if(!p.querySelector('h2')||p.querySelector('h2').textContent!=='CONFIGURAÇÕES'||document.getElementById('musicRow'))return;
+  const row=document.createElement('div');row.className='row';row.id='musicRow';row.textContent='Música ';
+  const b=document.createElement('button');const label=()=>b.textContent=data.musicOff?'DESLIGADA':'LIGADA';
+  b.onclick=()=>{data.musicOff=!data.musicOff;save();label()};label();row.append(b);p.querySelector('h2').after(row);
+}).observe(document.getElementById('panel'),{childList:true});
+}
 })();
 </script>
 <button id="installBtn" hidden style="position:fixed;z-index:20;left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px))">⬇ INSTALAR JOGO</button>
