@@ -117,6 +117,9 @@ button{font-family:Georgia,serif;position:relative;text-shadow:0 1px 2px #000;bo
 /* telas menores */
 @media(orientation:portrait) and (max-height:720px),(orientation:landscape) and (max-width:720px){.hs .roster small{font-size:7px}.pow{font-size:10px;margin:3px 0}.hs .wallet b{font-size:14px}}
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
 <div id="app">
@@ -856,6 +859,19 @@ heroes[5].weapon='Garras';if(data.aw&&data.aw.Machado&&!data.aw.Garras)data.aw.G
 looks[5].k='wolf';
 heroes.forEach((h,i)=>{h.cost=0;if(!data.unlocked.includes(i))data.unlocked.push(i)});
 showPanel('home');drawBackground(0);save();
+})();
+</script>
+<button id="installBtn" hidden style="position:fixed;z-index:20;left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px))">⬇ INSTALAR JOGO</button>
+<script>
+(()=>{
+  const btn=document.getElementById('installBtn'),menu=document.getElementById('menu');
+  let prompt_=null;
+  const refresh=()=>btn.hidden=!prompt_||menu.style.display==='none';
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt_=e;refresh()});
+  addEventListener('appinstalled',()=>{prompt_=null;refresh()});
+  btn.onclick=async()=>{const p=prompt_;prompt_=null;refresh();if(p){await p.prompt()}};
+  new MutationObserver(refresh).observe(menu,{attributes:true,attributeFilter:['style']});
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(console.warn);
 })();
 </script>
 </body></html>
