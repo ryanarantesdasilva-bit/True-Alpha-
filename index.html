@@ -240,7 +240,7 @@ const n=data.stage;data.done[n]=1;data.maxStage=Math.max(data.maxStage,Math.min(
 if(n<5){data.stage=n+1;data.hp=baseStats().hp;game.on=false;save();hideGameUI();$('menu').style.display='flex';$('panel').innerHTML=`<h2>✔ FASE ${n} CONCLUÍDA</h2><p class="muted" style="text-align:center">Fase ${n+1} desbloqueada: <b>${stages[n]}</b></p><div class="card">+${coins} moedas • +1 poção • arma melhorada</div><div class="actions"><button onclick="showPanel('heroes')">MAPA E PERSONAGENS</button><button onclick="startGame()" style="background:#a9243f">▶ PRÓXIMA FASE</button></div>`}else victory()}
 function burst(x,y,color,n){for(let i=0;i<n;i++)game.particles.push({x,y,vx:(Math.random()-.5)*220,vy:(Math.random()-.8)*190,life:.45+Math.random()*.4,color})}
 /* ondas por fase: mais longas conforme a dificuldade e a fase */
-function waves(){return [3,5,6,7][data.diff??1]+Math.floor((data.stage-1)/2)}
+function waves(){return [6,8,10,11][data.diff??1]+Math.floor((data.stage-1)/2)}
 function damage(n){n*=diff()[1];let p=game.player;if(p.inv>0||!game.on)return;let s=baseStats();if(data.hero===7&&Math.random()<.25){p.inv=.6;toast('ATRAVESSOU!');burst(p.x,p.y-60,'#9ff0ff',12);return}if(data.hero===0)n*=.8;p.hp-=Math.max(2,n-s.def);p.inv=.85;game.shake=7;burst(p.x,p.y-45,'#d63e4b',10);sound(100,.12);vibrate(65);updateHud();if(p.hp<=0)defeat()}
 function updateBoss(){if(!game.boss)return;$('bossBar').style.width=game.boss.hp/game.boss.max*100+'%'}
 function jump(){if(!game.on)return;const p=game.player;if(p.ground){p.vy=-560;p.ground=false;p.jumps=1}else if((p.jumps||0)<2){p.vy=-500;p.jumps=2;burst(p.x,p.y,'#ffffff',8)}}
@@ -730,7 +730,7 @@ function togglePause(){if(game.paused){game.paused=false;game.on=true;game.last=
 const LV=()=>heroLv(data.hero),god=()=>LV()>=10||(showGod&&!game.on);
 function aura(t){const i=data.hero,G=GODFORM[i],c=god()?G.cor:['#5ab4ff','#ff5a7a','#ff8a2a','#ffe27a','#d0153a','#8dff5a','#cfd6e6','#7ff6ff'][i];ctx.save();glow(ctx,0,-80,god()?140:80,c+(god()?'77':'44'));ctx.fillStyle=c;for(let j=0;j<(god()?14:6);j++)ctx.fillRect(Math.sin(j*2.4+t*2)*45,-((t*60+j*29)%150),4,8);if(god()){ctx.scale(1.12,1.12);G.back(ctx,t)}ctx.restore()}
 const DIFF=[['Fácil',.55,.8],['Normal',1,1],['Difícil',1.6,1.4],['Pesadelo',2.3,2]],diff=()=>DIFF[data.diff??1];
-function balance(dt){const p=game.player;for(const s of [-1,1]){let last=10,n=0;for(const e of game.enemies.filter(e=>sideOf(e)===s).sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))){const d=Math.abs(e.x-p.x),min=Math.max(last+68,66);e.rank=n++;if(p.ground&&d<min)e.x+=s*Math.min(min-d,170*dt);last=Math.abs(e.x-p.x)}}game.cd2=Math.max(0,(game.cd2||0)-dt);game.buff=Math.max(0,(game.buff||0)-dt);for(const e of [...game.enemies,game.boss]){if(!e)continue;if(!e.sc){e.sc=1;if(e!==game.boss&&Math.random()<.18){e.elite=1;e.hp*=1.8;e.max*=1.8;e.atk*=1.25}e.hp*=diff()[2];e.max*=diff()[2]}e.kick=Math.max(0,(e.kick||0)-dt)}}
+function balance(dt){const p=game.player;for(const s of [-1,1]){let last=10,n=0;for(const e of game.enemies.filter(e=>sideOf(e)===s).sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))){const d=Math.abs(e.x-p.x),min=Math.max(last+68,66);e.rank=n++;if(p.ground&&d<min)e.x+=s*Math.min(min-d,170*dt);last=Math.abs(e.x-p.x)}}game.cd2=Math.max(0,(game.cd2||0)-dt);game.buff=Math.max(0,(game.buff||0)-dt);for(const e of [...game.enemies,game.boss]){if(!e)continue;if(!e.sc){e.sc=1;if(e!==game.boss&&Math.random()<.18){e.elite=1;e.hp*=1.8;e.max*=1.8;e.atk*=1.25}e.hp*=diff()[2]*1.25;e.max*=diff()[2]*1.25}e.kick=Math.max(0,(e.kick||0)-dt)}}
 let mode='play';function pick(m){mode=m;showPanel('heroes')}
 function go(){mode==='duel'?startDuel():startGame()}
 function setDiff(d){data.diff=d;save();showPanel('heroes');toast(`${DIFF[d][0].toUpperCase()}: ${waves()} ONDAS + CHEFÃO`)}
@@ -881,7 +881,7 @@ function drawLimb(p){if(p.attack<=0)return;const o=looks[data.hero],S=(c,v)=>sha
 function draw(){let t=performance.now()/1000;ctx.save();if(game.shake>0){ctx.translate((Math.random()-.5)*game.shake,(Math.random()-.5)*game.shake);game.shake*=.82}drawBackground(t);ambience(t);game.drops.forEach(d=>{ctx.font='25px sans-serif';ctx.textAlign='center';ctx.fillText(d.type==='coin'?'🪙':d.type==='potion'?'🧪':d.type==='shard'?'💠':'✨',d.x,d.y+Math.sin(t*6)*5)});drawFallen(t);game.enemies.forEach(e=>drawEnemy(e,t));if(game.boss)drawBoss(game.boss,t);if(game.player)drawHero(game.player,t);
 drawShots(t);drawBolts();game.particles.forEach(a=>{ctx.globalAlpha=Math.max(0,a.life);ctx.fillStyle=a.color;ctx.fillRect(a.x,a.y,4,4)});ctx.globalAlpha=1;drawFx();ctx.restore();finish()}
 function update(dt){let p=game.player;if(!p)return;if(data.hero===3)heal(.01*dt);if(data.hero===5)heal(.005*dt);explore(dt);balance(dt);duelTick(dt);if(!game.on)return;topBar();shots(dt);bolts(dt);status(dt);if(game.fallen)game.fallen=game.fallen.filter(d=>(d.life-=dt)>0);updateDoor();game.comboT=Math.max(0,(game.comboT||0)-dt);(game.fx=game.fx||[]).forEach(f=>f.life-=dt);game.fx=game.fx.filter(f=>f.life>0);p.walk+=dt*12;p.attack=Math.max(0,p.attack-dt);if(!game.on)return;p.skill=Math.max(0,p.skill-dt);p.inv=Math.max(0,p.inv-dt);p.duck=Math.max(0,p.duck-dt);p.vy+=1100*dt;p.y+=p.vy*dt;if(p.y>=floor){p.y=floor;p.vy=0;p.ground=true}
-game.spawn-=dt;if(game.spawn<=0&&!game.boss&&!game.inside&&!game.duel){if(game.wave>0&&game.enemies.length>1){game.spawn=1}else if(game.wave>=waves()){if(!game.enemies.length){spawnBoss();game.wave++}}else{if(game.wave>0){const q=game.player;q.hp=Math.min(q.max,q.hp+q.max*[.3,.2,.12,.08][data.diff??1]);updateHud()}let count=3+Math.min(3,data.stage);for(let i=0;i<count;i++)later(i*450,spawnEnemy);game.wave++;game.spawn=7.5}}
+game.spawn-=dt;if(game.spawn<=0&&!game.boss&&!game.inside&&!game.duel){if(game.wave>0&&game.enemies.length>1){game.spawn=1}else if(game.wave>=waves()){if(!game.enemies.length){spawnBoss();game.wave++}}else{if(game.wave>0){const q=game.player;q.hp=Math.min(q.max,q.hp+q.max*[.3,.2,.12,.08][data.diff??1]);updateHud()}let count=[2,3,4,4][data.diff??1]+(data.stage>2?1:0);for(let i=0;i<count;i++)later(i*450,spawnEnemy);game.wave++;game.spawn=7.5}}
 game.enemies.slice().forEach(e=>{e.hit=Math.max(0,e.hit-dt);enemyAI(e,dt);e.x=Math.max(-120,Math.min(1250,e.x))});
 if(game.boss){let b=game.boss;b.hit=Math.max(0,b.hit-dt);b.cd-=dt;bossAI(b,dt);if(game.duel)b.x=Math.max(70,Math.min(890,b.x))}
 game.drops.slice().forEach(d=>{if(!game.inside)d.x-=35*dt;d.life-=dt;if(Math.abs(d.x-p.x)<52){if(d.type==='coin'){const v=8+data.stage*2+Math.floor(Math.random()*6);data.coins+=v;toast('+'+v+' MOEDAS')}else if(d.type==='potion'){data.potions++;toast('POÇÃO COLETADA!')}else if(d.type==='shard'){data.bonusAtk++;toast('+ATAQUE')}else{data.weaponLv++;toast('✨ ITEM RARO!')}save();updateHud();game.drops=game.drops.filter(v=>v!==d)}else if(d.life<=0)game.drops=game.drops.filter(v=>v!==d)});
@@ -1012,17 +1012,26 @@ hit=function(mult,o){
   return r;
 };
 /* locutor grave, no estilo de jogo de luta (voz do próprio celular) */
+/* rugido e eco sombrio por trás da voz */
+function spooky(){
+  if(!ready())return;const t=AC.currentTime;
+  for(const f of [41,43.5,62])tone(f,2,{type:'sawtooth',v:.09,to:f*.7,a:.15});
+  noise(1.8,{f:500,to:60,type:'lowpass',v:.28});
+  for(let i=1;i<4;i++)noise(.5,{f:900/i,to:120,v:.09/i,at:t+i*.35});
+}
+window.speechSynthesis?.getVoices();
 function announce(text){
   if(data.muted||!window.speechSynthesis)return;
   const u=new SpeechSynthesisUtterance(text),vs=speechSynthesis.getVoices();
   const v=vs.find(v=>/^pt[-_]BR/i.test(v.lang))||vs.find(v=>/^pt/i.test(v.lang));
-  if(v)u.voice=v;u.lang='pt-BR';u.pitch=.1;u.rate=.72;u.volume=1;
+  if(v)u.voice=v;u.lang='pt-BR';u.pitch=0;u.rate=.55;u.volume=1;
+  spooky();
   speechSynthesis.cancel();speechSynthesis.speak(u);
 }
 const chooseHero0=chooseHero;
 chooseHero=window.chooseHero=function(i){
   chooseHero0(i);
-  if(data.hero===i){sound(80,.4);announce((god()?GODS[i]:heroes[i].name)+'!')}
+  if(data.hero===i){announce((god()?GODS[i]:heroes[i].name)+'!')}
 };
 const potion0=usePotion,victory0=victory,defeat0=defeat;
 usePotion=window.usePotion=function(){const had=data.potions;potion0();if(data.potions<had)play('potion')};
