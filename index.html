@@ -278,7 +278,7 @@ function golpeNome(){}
 let toastT;function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;game.toastTimer=1.35;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').style.opacity=0,1800)}
 function later(ms,fn){const run=game.run;const go=()=>{if(game.run!==run)return;if(game.on)fn();else if(game.paused)setTimeout(go,100)};setTimeout(go,ms)}
 function hideGameUI(){$('toast').style.opacity=0;for(const id of ['hud','controls','hint','door'])$(id).style.display='none';$('stick').firstChild.style.transform='';$('stick').style.transform='';game.dir=0;game.block=false}
-let AC;function sound(f=240,d=.09){if(data.muted)return;try{let a=AC||(AC=new AudioContext()),o=a.createOscillator(),g=a.createGain();o.type='square';o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.045,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);o.start();o.stop(a.currentTime+d)}catch(e){}}
+let AC;Object.defineProperty(window,'AC',{configurable:true,get:()=>AC,set:v=>{AC=v}});function sound(f=240,d=.09){if(data.muted)return;try{let a=AC||(AC=new AudioContext()),o=a.createOscillator(),g=a.createGain();o.type='square';o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.045,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+d);o.start();o.stop(a.currentTime+d)}catch(e){}}
 function vibrate(n=45){if(data.vibrate&&navigator.vibrate)navigator.vibrate(n)}
 function showPanel(which){setCover(which==='home');if(which==='heroes'){$('menu').style.display='flex';renderHeroes();return}let p=$('panel');$('menu').style.display='flex';
 if(which==='home'){p.innerHTML=`<div class="logo">TRUE <br>ALPHA</div><div class="tag">A MALDIÇÃO DO CASTELO</div><p class="muted" style="text-align:center">A noite caiu sobre o reino. Atravesse muralhas amaldiçoadas, derrote criaturas antigas e conquiste o trono do Lorde Vampiro.</p><div class="menuBtns"><button class="main" onclick="pick('play')">▶ JOGAR</button><button class="main" onclick="pick('duel')">⚔ DUELO 1 x 1</button><button onclick="showPanel('heroes')">PERSONAGENS</button><button onclick="showPanel('inventory')">INVENTÁRIO</button><button onclick="showPanel('shop')">LOJA</button><button onclick="BESTIARIO()">📖 BESTIÁRIO</button><button onclick="showPanel('settings')">CONFIGURAÇÕES</button><button onclick="ABERTURA()">▶ VER ABERTURA</button></div><p class="muted" style="text-align:center;margin-top:16px">Jogo offline • progresso salvo neste aparelho</p>`}
@@ -1150,7 +1150,7 @@ function beat(t,i,at,s){
 }
 setInterval(()=>{
   if(!ready())return;
-  if(data.muted||data.musicOff||document.hidden||(game.on&&(game.paused||game.castle==='dentro'))){next=0;track='';return}
+  if(data.muted||data.musicOff||document.hidden||document.getElementById('abre')||(game.on&&(game.paused||game.castle==='dentro'))){next=0;track='';return}
   const now=game.on?(game.boss?'boss':'game'):'menu';
   if(now!==track){track=now;step=0;next=0}
   const t=T[now],s=30/t.bpm;
@@ -2897,6 +2897,36 @@ window.BESTIARIO=()=>{dif=data.diff??1;fase=data.stage||1;tela=document.createEl
 </style>
 <script>
 /* ===== ABERTURA ANIMADA COM OS PERSONAGENS ===== */
+/* ===== TRILHA ÉPICA DA ABERTURA (feita na hora, original) ===== */
+let epOut=null,epRuido=null,epPasso=-1;
+function epParar(){if(!epOut)return;const o=epOut;epOut=null;epPasso=-1;o.gain.setTargetAtTime(0,AC.currentTime,.15);setTimeout(()=>o.disconnect(),900)}
+function epica(t){
+ const D=window.data||{};
+ if(typeof AC==='undefined'||!AC||AC.state!=='running'||D.muted||D.musicOff||document.hidden){epParar();return}
+ const n=Math.floor(t/.2);if(n===epPasso)return;
+ if(epOut&&(n<epPasso||n>epPasso+2))epParar();
+ epPasso=n;
+ if(!epOut){epOut=AC.createGain();epOut.gain.value=2.2;const c=AC.createDynamicsCompressor();epOut.connect(c);c.connect(AC.destination)}
+ const at=AC.currentTime+.03,hz=m=>440*Math.pow(2,(m-69)/12);
+ const nota=(m,d,onda,v,a=.02,desv=0)=>{const o=AC.createOscillator(),g=AC.createGain(),f=AC.createBiquadFilter();o.type=onda;o.frequency.value=hz(m);o.detune.value=desv;f.type='lowpass';f.frequency.value=2600;g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(v,at+a);if(d>1)g.gain.setValueAtTime(v,at+d*.75);g.gain.exponentialRampToValueAtTime(.0001,at+d);o.connect(f);f.connect(g);g.connect(epOut);o.start(at);o.stop(at+d+.05)};
+ const tambor=v=>{const o=AC.createOscillator(),g=AC.createGain();o.frequency.setValueAtTime(140,at);o.frequency.exponentialRampToValueAtTime(34,at+.25);g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(.001,at+.4);o.connect(g);g.connect(epOut);o.start(at);o.stop(at+.45)};
+ const prato=(v,d)=>{if(!epRuido){epRuido=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const a=epRuido.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}const s=AC.createBufferSource(),g=AC.createGain(),f=AC.createBiquadFilter();s.buffer=epRuido;f.type='highpass';f.frequency.value=3000;g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(.001,at+d);s.connect(f);f.connect(g);g.connect(epOut);s.start(at);s.stop(at+d)};
+ const heroi=n>=33,final=n>=97,k=heroi?(n-33)%32:n%32,c=k>>3,p=k%8;
+ const raiz=[38,34,41,36][c],terca=[3,4,4,4][c];
+ // cordas/coro
+ if(p===0)for(const x of [12,12+terca,19,24])for(const desv of [-9,9])nota(raiz+x,1.75,'sawtooth',heroi?.028:.065,heroi?.06:.12,desv);
+ // baixo galopante
+ if(heroi||p%2===0)nota(raiz+(p===7?12:0),.19,'sawtooth',heroi?.09:.05);
+ // tambores de guerra
+ if(heroi){if(p===0||p===3||p===4)tambor(.45);if(p===2||p===6)prato(.09,.12);if(c===3&&p>3)tambor(.2+p*.03)}
+ else if(p===0||(n>16&&p===4))tambor(.3);
+ // história: trompa solene
+ if(!heroi&&p%4===0){const m=[62,69,65,70,72,69,68,69][(n>>2)%8];nota(m,.75,'square',.06,.04);nota(m-12,.75,'sawtooth',.07,.04)}
+ // metais: o tema principal
+ if(heroi){const m=[62,0,69,0,74,0,72,69,70,0,0,74,77,0,74,0,77,0,76,77,81,0,77,0,79,0,76,0,72,74,76,79][k];
+  if(m){nota(m,.42,'square',.045,.03);nota(m-12,.42,'sawtooth',.05,.03);if(final)nota(m+12,.42,'triangle',.05,.03)}}
+ if(n===33||n===97){prato(.3,1.8);tambor(.7)}
+}
 window.ABERTURA=()=>{if(document.getElementById('abre'))return;
 const d=document.createElement('div');d.id='abre';d.setAttribute('role','button');d.tabIndex=0;d.setAttribute('aria-label','Abertura. Toque para avançar');
 const c=document.createElement('canvas');d.appendChild(c);(document.getElementById('app')||document.body).appendChild(d);
@@ -3001,9 +3031,10 @@ function historia(){exercito();[['A NOITE CAIU SOBRE O REINO',.3,2.1,.16],['O LO
 function moldura(){for(let j=0;j<28;j++){const q=(t*(.06+(j%5)*.025)+j*.137)%1;g.globalAlpha=(1-q)*.8;g.fillStyle=j%3?'#ff8a3a':'#ffd77d';g.fillRect((j*.618%1)*W+Math.sin(t*1.5+j)*14,H*(1-q),3,3)}g.globalAlpha=1;
  const b=H*.07*suave(t/.6)*(1-lim((t-FINAL)/.4));if(b<=0)return;g.fillStyle='#000';g.fillRect(-30,-30,W+60,b+30);g.fillRect(-30,H-b,W+60,b+30);
  if(t>=INI&&t<FINAL){const n=Math.floor((t-INI)/CADA),l=H*.022;ORDEM.forEach((i,j)=>{g.fillStyle=j<=n?H0[i][2]:'#3a2c46';g.fillRect(W/2+(j-4)*l*1.8,(b-l)/2,l,l)})}}
-function cena(ts){if(!d.isConnected)return;requestAnimationFrame(cena);t0??=ts;t=(ts-t0)/1000+pulo;
+function cena(ts){if(!d.isConnected){epParar();return}requestAnimationFrame(cena);t0??=ts;t=(ts-t0)/1000+pulo;
  const w=d.offsetWidth,h=d.offsetHeight;if(!w||!h)return;if(w!==W||h!==H){W=c.width=w;H=c.height=h}
  g.imageSmoothingEnabled=false;g.save();if(t>FINAL+.55&&t<FINAL+.9)g.translate((r()-.5)*12,(r()-.5)*12);
+ if(fim)epParar();else epica(t);
  cenario();
  if(t<INI){g.fillStyle='#0d0516';for(const [a,b,v,i] of bichos){const k=t-.5-i*.04;if(k>0)morcego(W/2+(a-.5)*W*1.8*k*v,H*.6-k*v*H*(.25+b*.5),Math.min(W,H)*.02*(1+k*v),t*22+i)}}
  else if(t<FINAL){const n=Math.floor((t-INI)/CADA),k=(t-INI)/CADA-n,z=1+.035*k;g.save();g.translate(W/2,H/2);g.scale(z,z);g.translate(-W/2,-H/2);if(k>.52&&k<.66)g.translate((r()-.5)*16,(r()-.5)*16);apresenta(n,k);g.restore();
@@ -3018,11 +3049,17 @@ requestAnimationFrame(cena);
 // cada toque avança uma parte; PULAR vai direto à cena final
 const pular=document.createElement('button');pular.textContent='PULAR ▶▶';pular.style.cssText='position:absolute;right:14px;top:8px;z-index:2;min-height:44px;padding:8px 16px;font:14px PX,monospace;color:#fff;background:#3a1430;border:2px solid #f0d08a;cursor:pointer';d.appendChild(pular);
 pular.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();pulo+=Math.max(0,FINAL+1.3-t);pular.style.display='none'});
+let ativou=false;
 const toque=e=>{e.preventDefault();if(fim)return;
+ // se o navegador bloqueou o som automático, o primeiro toque só liga a música, sem pular a cena
+ if(!ativou){ativou=true;const D=window.data||{};
+  if(!D.muted&&!D.musicOff&&(typeof AC==='undefined'||!AC||AC.state!=='running')){try{AC=AC||new AudioContext();AC.resume();return}catch(x){}}}
  if(t<FINAL+1.3){const alvo=t<INI?INI:t<FINAL?INI+(Math.floor((t-INI)/CADA)+1)*CADA+.001:FINAL+1.3,salto=alvo-t;pulo+=salto;t+=salto;return}fim=true;d.style.opacity=0;setTimeout(()=>d.remove(),600)};
 d.addEventListener('pointerdown',toque);d.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){if(t<FINAL+1.3)pulo+=FINAL+1.3-t;else toque(e)}});d.focus({preventScroll:true});
 };
 window.ABERTURA();
+/* tenta ligar o som sozinho, sem esperar toque */
+try{AC=AC||new AudioContext();AC.resume().catch(()=>{})}catch(e){}
 /* quem sai do app e volta vê a abertura de novo (nunca no meio de uma luta) */
 {let saiu=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){saiu=Date.now();return}
  const menu=document.getElementById('menu');if(saiu&&Date.now()-saiu>30000&&menu.style.display!=='none'&&menu.classList.contains('cover'))window.ABERTURA()})}
