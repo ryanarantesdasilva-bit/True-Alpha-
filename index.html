@@ -2600,13 +2600,13 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
     } else victory();
   }
   function burst(x, y, color, n) {
-    for (let i = 0; i < n; i++)
+    for (let i = 0; i < Math.ceil(n / 3); i++)
       game.particles.push({
         x,
         y,
         vx: (Math.random() - 0.5) * 220,
         vy: (Math.random() - 0.8) * 190,
-        life: 0.45 + Math.random() * 0.4,
+        life: 0.25 + Math.random() * 0.2,
         color,
       });
   }
@@ -8271,10 +8271,8 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
       for (const [r, w, col, a] of [
-        [78, 16, c, 0.35],
         [78, 6, c, 0.9],
         [78, 2, '#ffffff', 1],
-        [62, 3, c, 0.5],
       ]) {
         ctx.globalAlpha = a * (1 - k * k);
         ctx.strokeStyle = col;
@@ -9290,46 +9288,6 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
       ctx.drawImage(fxC, 0, 0, W, H);
       ctx.restore();
     }
-    const drawFx0 = drawFx;
-    drawFx = function () {
-      const has = (game.fx || []).length;
-      if (!has && !(game.comboT > 0 && game.combo > 1)) return;
-      bloom(drawFx0, (game.fx || []).some((f) => f.hero === 6 && f.type === 'ult') ? 0.3 : 0.65);
-      for (const f of game.fx || []) {
-        const u = 1 - f.life / f.max;
-        if (u < 0.55) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = (1 - u / 0.55) * 0.45;
-          arcL(ctx, AUR[f.hero], 10 * (1 - u), f.x, floor - 70, 30 + u * (f.type === 'ult' ? 520 : 220));
-          ctx.restore();
-        }
-      }
-    };
-    const attackFx1 = attackFx;
-    attackFx = function (p) {
-      if (p.attack <= 0) return;
-      const k = atkK(p),
-        c = AUR[data.hero],
-        r = Math.min(ATK[data.hero][game.mv || 'A'].r, 220) * 0.45;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.sin(k * Math.PI);
-      glow(ctx, r, -80, 70, c + 'aa');
-      ctx.restore();
-      ctx.save();
-      lit(ctx, c, 22);
-      attackFx1(p);
-      ctx.restore();
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      for (let j = 0; j < 7; j += 2) {
-        const a = -1.3 + j * 0.42,
-          d = 30 + k * (r + j * 5);
-        glow(ctx, 20 + Math.cos(a) * d, -78 + Math.sin(a) * d, 8 * (1 - k) + 2, c + 'ff');
-      }
-      ctx.restore();
-    };
     const bolts0 = drawBolts,
       shots0 = drawShots;
     drawBolts = function () {
