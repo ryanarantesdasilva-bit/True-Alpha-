@@ -1,38 +1,24 @@
 {
   "name": "TRUE ALPHA — A Maldição do Castelo",
-  "short_name": "True Alpha",
+  "short_name": "TRUE ALPHA",
+  "description": "Ação em pixel art contra as criaturas do castelo amaldiçoado.",
   "lang": "pt-BR",
-  "id": "./",
-  "start_url": "./",
-  "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#090a12",
   "theme_color": "#090a12",
+  "start_url": "./",
+  "scope": "./",
   "icons": [
     {
       "src": "icon-192.png",
       "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
+      "type": "image/png"
     },
     {
       "src": "icon-512.png",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "type": "image/png"
     }
   ]
 }
