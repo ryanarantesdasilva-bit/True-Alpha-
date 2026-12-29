@@ -4756,7 +4756,7 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
     h.ult[4] = especial(h.ult[4]);
   }
   function fx(type, time) {
-    (game.fx = game.fx || []).push({ type, hero: data.hero, life: time, max: time, x: game.player.x });
+    (game.fx = game.fx || []).push({ type, hero: data.hero, life: time * 0.7, max: time * 0.7, x: game.player.x });
   }
   function cast(slot) {
     if (!game.on) return;
@@ -4789,7 +4789,7 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
     $('ult').style.opacity = 0.4;
     const u = HERO[data.hero].ult;
     shield(1.5);
-    game.shake = 16;
+    game.shake = 8;
     fx('ult', 1.4);
     golpeNome(u[0], true);
     sound(90, 0.5);
@@ -7827,7 +7827,7 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
     game.shake = Math.max(0, game.shake - dt * 15);
     data.hp = p.hp;
     if ((game.tick = (game.tick || 0) + 1) % 8 === 0) updateHud();
-    if (game.particles.length > 60) game.particles.splice(0, game.particles.length - 60);
+    if (game.particles.length > 40) game.particles.splice(0, game.particles.length - 40);
   }
   function loop(ts) {
     if (!game.on) return;
@@ -7835,7 +7835,7 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
       game.raf = requestAnimationFrame(loop);
       return;
     }
-    if (game.particles.length > 60) game.particles.splice(0, game.particles.length - 60);
+    if (game.particles.length > 40) game.particles.splice(0, game.particles.length - 40);
     if (!ctx.semSombra) {
       ctx.semSombra = 1;
       Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get: () => 0, set() {} });
@@ -9270,7 +9270,7 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         glow(ctx, p.x, p.y - 80, 50 + 40 * s, c + '44');
-        for (let j = 0; j < 14; j++) {
+        for (let j = 0; j < 14; j += 3) {
           const u = (q * 1.6 + j / 14) % 1,
             a = j * 2.4;
           glow(
@@ -9343,7 +9343,7 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
       ctx.restore();
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      for (let j = 0; j < 7; j++) {
+      for (let j = 0; j < 7; j += 2) {
         const a = -1.3 + j * 0.42,
           d = 30 + k * (r + j * 5);
         glow(ctx, 20 + Math.cos(a) * d, -78 + Math.sin(a) * d, 8 * (1 - k) + 2, c + 'ff');
@@ -9357,7 +9357,7 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
       ctx.globalCompositeOperation = 'lighter';
       for (const q of game.bolts || []) {
         const s = Math.sign(q.vx);
-        for (let j = 0; j < 5; j++) glow(ctx, q.x - s * j * 17, q.y, 26 - j * 4, AUR[data.hero] + 'aa');
+        for (let j = 0; j < 5; j += 2) glow(ctx, q.x - s * j * 17, q.y, 26 - j * 4, AUR[data.hero] + 'aa');
       }
       ctx.restore();
       bolts0();
@@ -10190,10 +10190,8 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
       ctx.lineJoin = 'round';
       const a = ctx.globalAlpha;
       for (const [m, col, al] of [
-        [3.2, c, 0.22],
-        [1.8, c, 0.55],
-        [1, c, 1],
-        [0.4, '#ffffff', 1],
+        [1.8, c, 0.4],
+        [0.7, '#ffffff', 1],
       ]) {
         ctx.globalAlpha = a * al;
         ctx.strokeStyle = col;
@@ -10228,7 +10226,7 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
     }
     /* faíscas que explodem a partir de um ponto */
     function sparks(x, y, k, n, R, c, g = 0) {
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n; i += 2) {
         const a = rnd(i + 3) * TAU,
           d = ease(k) * R * (0.35 + rnd(i + 8) * 0.65),
           px = x + Math.cos(a) * d,
@@ -10247,7 +10245,7 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
     }
     /* subindo do chão */
     function rise(x, w, k, n, h, c) {
-      for (let i = 0; i < n; i++) {
+      for (let i = 0; i < n; i += 2) {
         const q = (k * 1.6 + rnd(i)) % 1,
           px = x + (rnd(i + 5) - 0.5) * w,
           py = floor - q * h;
@@ -10386,7 +10384,7 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
     }
     function soul(x, y, r, a = 0) {
       glow(ctx, x, y, r * 2.6, '#3fe8ff77');
-      for (let i = 1; i < 6; i++)
+      for (let i = 1; i < 6; i += 2)
         glow(
           ctx,
           x - Math.cos(a) * i * r * 0.8,
@@ -12243,11 +12241,11 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
     const p = game.player,
       c = GODFORM[data.hero].cor,
       name = GSK[data.hero][n][0];
-    holy.push({ n, c, x: p.x + game.world, life: n === 2 ? 1.8 : 1.2, max: n === 2 ? 1.8 : 1.2 });
+    holy.push({ n, c, x: p.x + game.world, life: n === 2 ? 1.3 : 0.85, max: n === 2 ? 1.3 : 0.85 });
     golpeNome(name, n === 2);
     sound([520, 300, 90][n], 0.4);
     vibrate(100);
-    game.shake = [10, 6, 22][n];
+    game.shake = [5, 3, 10][n];
     if (n === 0) {
       volley([0, 220, 440], 1.3);
     } else if (n === 1) {
@@ -24157,12 +24155,12 @@ const ARTE2={chefe:["data:image/webp;base64,UklGRno7AABXRUJQVlA4WAoAAAAQAAAA0wAA
     window.INIMIGOS2 = R.map((l) => l.map((x) => x[0]));
     // tipo base, altura, vida, ataque, velocidade
     const PAPEL = {
-      g: ['skeleton', 112, 60, 12, 55],
-      a: ['guard', 112, 45, 10, 45],
-      v: ['ghost', 105, 50, 11, 70],
-      f: ['wolf', 92, 55, 12, 90],
-      b: ['guard', 130, 105, 16, 40],
-      G: ['golem', 165, 180, 20, 28],
+      g: ['skeleton', 132, 60, 12, 55],
+      a: ['guard', 132, 45, 10, 45],
+      v: ['ghost', 124, 50, 11, 70],
+      f: ['wolf', 110, 55, 12, 90],
+      b: ['guard', 152, 105, 16, 40],
+      G: ['golem', 190, 180, 20, 28],
     };
     function veste(e, k, comStatus) {
       const [, papel] = R[data.stage - 6][k],
@@ -24186,7 +24184,7 @@ const ARTE2={chefe:["data:image/webp;base64,UklGRno7AABXRUJQVlA4WAoAAAAQAAAA0wAA
       const teto = Math.min(6, 1 + Math.floor((game.wave / waves()) * 7));
       let k = (game.prox || 0) <= teto ? game.prox || 0 : Math.floor(Math.random() * (teto + 1));
       game.prox = (game.prox || 0) + 1;
-      if (R[data.stage - 6][k][1] === 'G' && game.enemies.some((o) => o.alt === 165)) k = 0;
+      if (R[data.stage - 6][k][1] === 'G' && game.enemies.some((o) => o.alt === 190)) k = 0;
       veste(game.enemies[game.enemies.length - 1], k, true);
     };
     const comeca = startGame;
