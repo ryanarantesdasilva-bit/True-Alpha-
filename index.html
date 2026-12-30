@@ -2336,7 +2336,7 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
       p.innerHTML = `<h2>MERCADOR NOTURNO</h2><div class="card" style="text-align:center"><b>🪙 ${data.coins} moedas</b> • 🧪 ${data.potions}</div><div class="card">🧪 Poção de vida <button onclick="buy('potion')">45 🪙 • COMPRAR</button></div><div class="card">🎁 Baú antigo — equipamento ou moedas <button onclick="buy('chest')">120 🪙 • COMPRAR</button></div><div class="card">💪 Treinamento — +3 ataque permanente <button onclick="buy('power')">${150 + 75 * (data.trained || 0)} 🪙 • COMPRAR</button></div><div class="actions"><button onclick="showPanel('home')">VOLTAR</button></div>`;
     }
     if (which === 'settings') {
-      p.innerHTML = `<h2>CONFIGURAÇÕES</h2><div class="row">Som <button onclick="data.muted=!data.muted;save();showPanel('settings')">${data.muted ? 'DESLIGADO' : 'LIGADO'}</button></div><div class="row">Vibração <button onclick="data.vibrate=!data.vibrate;save();showPanel('settings')">${data.vibrate ? 'LIGADA' : 'DESLIGADA'}</button></div><p class="muted">TRUE ALPHA • versão arcade medieval offline.</p><div class="actions"><button onclick="if(confirm('Apagar todo o progresso?')){localStorage.removeItem('trueAlphaSaveV2');location.reload()}">REINICIAR PROGRESSO</button><button onclick="showPanel('home')">VOLTAR</button></div>`;
+      p.innerHTML = `<h2>CONFIGURAÇÕES</h2><div class="row">Som <button onclick="data.muted=!data.muted;save();showPanel('settings')">${data.muted ? 'DESLIGADO' : 'LIGADO'}</button></div><div class="row">Vibração <button onclick="data.vibrate=!data.vibrate;save();showPanel('settings')">${data.vibrate ? 'LIGADA' : 'DESLIGADA'}</button></div><div class="row">Parceiro <button onclick="data.parceiroOff=!data.parceiroOff;save();showPanel('settings')">${data.parceiroOff ? 'DESLIGADO' : 'LIGADO'}</button></div><p class="muted">TRUE ALPHA • versão arcade medieval offline.</p><div class="actions"><button onclick="if(confirm('Apagar todo o progresso?')){localStorage.removeItem('trueAlphaSaveV2');location.reload()}">REINICIAR PROGRESSO</button><button onclick="showPanel('home')">VOLTAR</button></div>`;
     }
   }
   function chooseHero(i) {
@@ -25655,6 +25655,19 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       return game.inside;
     };
   }
+  // desenha outro herói com a mesma arte em pixel da tela de personagens
+  function skinApoio(i, deus, andando, golpe) {
+    const S = window.SPRITES || {},
+      t = performance.now() / 1000,
+      pose = golpe ? 'slash' : andando ? 'run' + (Math.floor(t * 10) % 4) : 'idle' + (Math.floor(t * 2.2) % 2),
+      pronta = (k) => S[k] && S[k].complete && S[k].naturalWidth && S[k],
+      im = (deus && pronta('g' + i + '_' + pose)) || pronta(i + '_' + pose) || pronta(i + '_idle0');
+    if (!im) return;
+    const liso = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(im, -104, -198, im.width * 2, im.height * 2);
+    ctx.imageSmoothingEnabled = liso;
+  }
   /* ===== ONLINE COOPERATIVO: quem cria a sala comanda as fases e os inimigos ===== */
   {
     let con = null,
@@ -25689,11 +25702,19 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
     };
     setTimeout(minhaFase, 500);
     const bt = document.createElement('button');
-    bt.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);top:2px;z-index:50;font-size:10px;padding:5px 8px';
+    bt.style.cssText = 'position:absolute;right:10px;bottom:10px;z-index:50;font-size:11px;padding:6px 10px';
     bt.textContent = '🌐 ONLINE';
     document.getElementById('app').appendChild(bt);
     // só aparece depois da abertura, para ela não ficar por cima do jogo
-    setInterval(() => (bt.style.display = document.getElementById('abre') ? 'none' : 'block'), 300);
+    const noMenu = () => {
+      if (game.on || game.paused || document.getElementById('abre')) return false;
+      const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('VER ABERTURA'));
+      if (!b) return false;
+      const r = b.getBoundingClientRect(),
+        topo = r.width && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !!topo && b.contains(topo);
+    };
+    setInterval(() => (bt.style.display = noMenu() ? 'block' : 'none'), 200);
     const manda = (m) => con && con.open && con.send(JSON.stringify(m));
     const limpo = (o) => o && Object.fromEntries(Object.entries(o).filter(([, v]) => v === null || typeof v !== 'object'));
     const lib = () =>
@@ -25711,6 +25732,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       c.on('open', () => {
         bt.textContent = '🌐 CONECTADO';
         toast('AMIGO CONECTADO!');
+        document.querySelectorAll('[data-convite]').forEach((x) => x.remove());
         corrida = null;
         moedas = data.coins;
       });
@@ -25728,12 +25750,58 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         }
       });
     }
-    bt.onclick = async () => {
+    // convite para quem está perto: QR Code para a câmera, ou o menu de compartilhar do aparelho
+    function convidar(cod) {
+      const web = location.protocol.startsWith('http'),
+        link = web ? location.href.split('#')[0] + '#sala=' + cod : '',
+        tela = document.createElement('div');
+      tela.dataset.convite = 1;
+      tela.style.cssText =
+        'position:fixed;inset:0;z-index:99;background:#000d;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center';
+      tela.innerHTML = '<b style="font-size:22px">SALA ' + cod + '</b><div style="background:#fff;padding:8px" hidden></div><small></small>';
+      const qr = tela.children[1];
+      tela.children[2].textContent = web
+        ? 'Amigo por perto: aponte a câmera para o QR Code.'
+        : 'Mande o código ao amigo. O QR Code só aparece com o jogo aberto por um link (https).';
+      const botao = (texto, acao) => {
+        const b = document.createElement('button');
+        b.textContent = texto;
+        b.onclick = acao;
+        tela.appendChild(b);
+      };
+      if (navigator.share)
+        botao('ENVIAR CONVITE', () => navigator.share({ text: 'True Alpha, sala ' + cod + (link ? ' ' + link : '') }).catch(() => {}));
+      botao('FECHAR', () => tela.remove());
+      document.body.appendChild(tela);
+      if (!web) return;
+      const sc = document.createElement('script');
+      sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+      sc.onload = () => {
+        qr.hidden = false;
+        new QRCode(qr, { text: link, width: 140, height: 140 });
+      };
+      document.head.appendChild(sc);
+    }
+    // quem abriu pelo QR Code entra sozinho assim que o menu aparecer
+    const convite = /#sala=(\d{6})/.exec(location.hash);
+    if (convite) {
+      const espera = setInterval(() => {
+        if (bt.style.display !== 'block') return;
+        clearInterval(espera);
+        history.replaceState(null, '', location.pathname + location.search);
+        bt.onclick(convite[1]);
+      }, 400);
+    }
+    bt.onclick = async (ev) => {
+      const chamado = typeof ev === 'string' ? ev : '';
+      if (papel === 'dono' && !con) return convidar(lerSala().codigo);
       if (papel) return;
       const salva = lerSala(),
         continuar =
-          salva && confirm('Continuar a sala ' + salva.codigo + (salva.papel === 'dono' ? ' (fase ' + (salva.stage + 1) + ')' : '') + '?');
-      let codigo = continuar
+          !chamado && salva && confirm('Continuar a sala ' + salva.codigo + (salva.papel === 'dono' ? ' (fase ' + (salva.stage + 1) + ')' : '') + '?');
+      let codigo = chamado
+        ? chamado
+        : continuar
         ? salva.papel === 'dono' ? '' : salva.codigo
         : prompt('Para CRIAR uma sala nova, deixe vazio e toque OK.\nPara ENTRAR, digite o código do amigo.');
       if (codigo === null) return;
@@ -25761,7 +25829,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
           if (!continuar) gravarSala({ codigo: meu, papel: 'dono', stage: data.stage, wave: 0 });
           else data.stage = salva.stage;
           bt.textContent = 'SALA ' + meu;
-          alert('Código da sala: ' + meu + '\nMande para seu amigo.');
+          convidar(meu);
         }
       });
       if (!codigo) peer.on('connection', (c) => (con ? c.close() : ligar(c)));
@@ -25833,7 +25901,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
     setInterval(() => {
       if (!con || !con.open) return;
       const p = game.player,
-        m = { eu: game.on && p ? { i: data.hero, x: p.x, y: p.y, face: p.face || 1, walk: p.walk, attack: p.attack } : null };
+        m = { eu: game.on && p ? { i: data.hero, x: p.x, y: p.y, face: p.face || 1, walk: p.walk, attack: p.attack, deus: heroLv(data.hero) >= 10, andando: !!game.dir || Math.abs(p.vx || 0) > 40 } : null };
       if (papel === 'dono') {
         const sl = lerSala();
         if (game.on && p && sl) {
@@ -25874,15 +25942,11 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
     const antesHeroi = drawHero;
     drawHero = function (p, t) {
       if (con && amigo) {
-        const a = amigo,
-          st = Math.round(Math.sin(a.walk) * 3);
+        const a = amigo;
         ctx.save();
         ctx.translate(a.x, a.y);
         ctx.scale(a.face, 1);
-        cached(ctx, 'r' + a.i + '_' + st, (c) => body(c, a.i, st));
-        ctx.translate(24, -58);
-        ctx.rotate(a.attack > 0 ? 1.9 : 0.5);
-        if (a.i !== 5) ctx.drawImage(weapon(heroes[a.i].weapon), -48, -72, 96, 96);
+        skinApoio(a.i, a.deus, a.andando, a.attack > 0);
         ctx.restore();
       }
       antesHeroi(p, t);
@@ -25895,11 +25959,11 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       espera = 0,
       corrida = null;
     const bt = document.createElement('button');
-    bt.style.cssText = 'position:absolute;right:10px;top:34%;z-index:3;display:none;font-size:12px;touch-action:none';
+    bt.style.cssText = 'position:absolute;right:12px;top:22%;z-index:3;display:none;width:34px;height:34px;min-width:0;min-height:0;padding:0;margin:0;border-radius:50%;border:1px solid #ffffff55;background:#0006;box-shadow:none;color:#fff;font-size:14px;opacity:.6;touch-action:none';
     document.getElementById('app').appendChild(bt);
     const chamar = () => {
       const p = game.player;
-      if (!game.on || !p || par || espera > 0) return;
+      if (data.parceiroOff || !game.on || !p || par || espera > 0) return;
       const i = (data.hero + 1 + Math.floor(Math.random() * (heroes.length - 1))) % heroes.length;
       par = { i, x: p.x - (p.face || 1) * 70, face: p.face || 1, t: 10, cd: 0.3, passo: 0 };
       espera = 40;
@@ -25919,6 +25983,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         espera = 0;
       }
       espera = Math.max(0, espera - dt);
+      if (data.parceiroOff) par = null;
       if (!par) return;
       par.t -= dt;
       par.cd -= dt;
@@ -25950,21 +26015,18 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
     const antesHeroi = drawHero;
     drawHero = function (p, t) {
       if (par && game.on) {
-        const st = Math.round(Math.sin(par.passo) * 3);
         ctx.save();
         ctx.translate(par.x, floor);
         ctx.scale(par.face, 1);
-        cached(ctx, 'r' + par.i + '_' + st, (c) => body(c, par.i, st));
-        ctx.translate(24, -58);
-        ctx.rotate(par.cd > 0.5 ? 1.9 : 0.5);
-        if (par.i !== 5) ctx.drawImage(weapon(heroes[par.i].weapon), -48, -72, 96, 96);
+        skinApoio(par.i, heroLv(par.i) >= 10, par.passo > 0, par.cd > 0.5);
         ctx.restore();
       }
       antesHeroi(p, t);
     };
     setInterval(() => {
-      bt.style.display = game.on ? 'block' : 'none';
-      bt.textContent = par ? 'PARCEIRO ' + Math.ceil(par.t) + 's' : espera > 0 ? 'ESPERE ' + Math.ceil(espera) + 's' : '🤝 PARCEIRO';
+      bt.style.display = game.on && !data.parceiroOff ? 'block' : 'none';
+      bt.textContent = par ? Math.ceil(par.t) : espera > 0 ? Math.ceil(espera) : '🤝';
+      bt.setAttribute('aria-label', 'Chamar parceiro');
     }, 200);
     window.__par = () => par;
   }
