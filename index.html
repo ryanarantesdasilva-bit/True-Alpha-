@@ -25269,7 +25269,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
     update = function (dt) {
       const p = game.player;
       if (game.on && p && !game.duel && !game.tower && !game.inside) {
-        if (game.castle === 'porta' && !game.liberado && !game.boss && !(data.exp || {})[data.stage + ':chefe'] && p.x >= game.gate - game.world - 140) return invade('chefe', 'chefe', {});
+        if (!window.__online && game.castle === 'porta' && !game.liberado && !game.boss && !(data.exp || {})[data.stage + ':chefe'] && p.x >= game.gate - game.world - 140) return invade('chefe', 'chefe', {});
         if (game.subPorta && !game.subLiberado && !(data.exp || {})[data.stage + ':sub'] && p.x >= game.subPorta.x - game.world - 110) return invade('sub', 'sub', {});
       }
       if (game.on && p && !game.duel) poderes(dt);
@@ -25695,6 +25695,8 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       const sl = lerSala();
       if (sl && sl.meuStage != null) {
         data.stage = sl.meuStage;
+        data.diff = sl.meuDiff ?? data.diff;
+        delete sl.meuDiff;
         delete sl.meuStage;
         gravarSala(sl);
         save();
@@ -25731,8 +25733,13 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       con = c;
       c.on('open', () => {
         bt.textContent = '🌐 CONECTADO';
-        toast('AMIGO CONECTADO!');
-        document.querySelectorAll('[data-convite]').forEach((x) => x.remove());
+        clearTimeout(tempo);
+        if (papel === 'dono')
+          aviso('AMIGO CONECTADO!', 'COMEÇAR JUNTOS', () => {
+            aviso();
+            startGame();
+          });
+        else aviso('CONECTADO! Esperando o amigo começar a partida...');
         corrida = null;
         moedas = data.coins;
       });
@@ -25750,11 +25757,31 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         }
       });
     }
+    let tempo = 0;
+    function aviso(texto, rotulo, acao) {
+      document.querySelectorAll('[data-convite]').forEach((x) => x.remove());
+      if (!texto) return;
+      const tela = document.createElement('div');
+      tela.dataset.convite = 1;
+      tela.style.cssText =
+        'position:fixed;inset:0;z-index:99999;background:#000e;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:16px';
+      const t = document.createElement('b');
+      t.textContent = texto;
+      tela.appendChild(t);
+      for (const [r, a] of [[rotulo, acao], ['FECHAR', () => aviso()]]) {
+        if (!r) continue;
+        const b = document.createElement('button');
+        b.textContent = r;
+        b.onclick = a;
+        tela.appendChild(b);
+      }
+      document.body.appendChild(tela);
+    }
     // convite para quem está perto: QR Code para a câmera, ou o menu de compartilhar do aparelho
     function convidar(cod) {
       const web = location.protocol.startsWith('http'),
-        link = web ? location.href.split('#')[0] + '#sala=' + cod : '',
-        tela = document.createElement('div');
+        link = web ? location.href.split(/[?#]/)[0] + '?sala=' + cod : '',
+        tela = (aviso(), document.createElement('div'));
       tela.dataset.convite = 1;
       tela.style.cssText =
         'position:fixed;inset:0;z-index:99;background:#000d;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center';
@@ -25769,8 +25796,14 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         b.onclick = acao;
         tela.appendChild(b);
       };
+      if (web)
+        botao('COPIAR LINK', () =>
+          (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
+            .then(() => toast('LINK COPIADO'))
+            .catch(() => prompt('Copie o link:', link)),
+        );
       if (navigator.share)
-        botao('ENVIAR CONVITE', () => navigator.share({ text: 'True Alpha, sala ' + cod + (link ? ' ' + link : '') }).catch(() => {}));
+        botao('ENVIAR LINK', () => navigator.share({ text: 'True Alpha, sala ' + cod + (link ? ' ' + link : '') }).catch(() => {}));
       botao('FECHAR', () => tela.remove());
       document.body.appendChild(tela);
       if (!web) return;
@@ -25783,17 +25816,14 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       document.head.appendChild(sc);
     }
     // quem abriu pelo QR Code entra sozinho assim que o menu aparecer
-    const convite = /#sala=(\d{6})/.exec(location.hash);
-    if (convite) {
-      const espera = setInterval(() => {
-        if (bt.style.display !== 'block') return;
-        clearInterval(espera);
-        history.replaceState(null, '', location.pathname + location.search);
+    const convite = /[?#&]sala=(\d{6})/.exec(location.search + location.hash);
+    if (convite)
+      setTimeout(() => {
+        document.getElementById('abre')?.remove();
         bt.onclick(convite[1]);
-      }, 400);
-    }
+      }, 1500);
     bt.onclick = async (ev) => {
-      const chamado = typeof ev === 'string' ? ev : '';
+      const chamado = /^\d{6}$/.test(ev) ? ev : '';
       if (papel === 'dono' && !con) return convidar(lerSala().codigo);
       if (papel) return;
       const salva = lerSala(),
@@ -25802,24 +25832,39 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       let codigo = chamado
         ? chamado
         : continuar
-        ? salva.papel === 'dono' ? '' : salva.codigo
-        : prompt('Para CRIAR uma sala nova, deixe vazio e toque OK.\nPara ENTRAR, digite o código do amigo.');
+          ? salva.papel === 'dono' ? '' : salva.codigo
+          : prompt('Para CRIAR uma sala nova, deixe vazio e toque OK.\nPara ENTRAR, digite o código do amigo.');
       if (codigo === null) return;
       codigo = codigo.trim();
+      aviso('CONECTANDO...');
       try {
         await lib();
       } catch (e) {
-        return toast('SEM INTERNET');
+        return aviso('Sem internet. Não deu para conectar.');
       }
       const meu = continuar && !codigo ? salva.codigo : String(Math.floor(100000 + Math.random() * 900000)),
         peer = new Peer(codigo ? undefined : 'truealpha-' + meu);
       papel = codigo ? 'convidado' : 'dono';
-      peer.on('error', () => {
+      const falhou = (motivo) => {
+        clearTimeout(tempo);
         papel = '';
+        con = null;
         bt.textContent = '🌐 ONLINE';
-        toast('NÃO CONECTOU. TENTE DE NOVO');
         peer.destroy();
+        aviso(motivo, 'TENTAR DE NOVO', () => bt.onclick(codigo));
+      };
+      peer.on('error', (e) => {
+        if (con && con.open) return;
+        falhou(
+          e.type === 'peer-unavailable'
+            ? 'Sala não encontrada. Quem criou precisa estar com o jogo aberto.'
+            : 'Não conectou (' + e.type + ').',
+        );
       });
+      // voltar de outro app (WhatsApp, câmera) derruba a sala: liga de novo
+      peer.on('disconnected', () => setTimeout(() => !peer.destroyed && peer.reconnect(), 1000));
+      if (codigo)
+        tempo = setTimeout(() => falhou('A conexão demorou demais. Tentem na mesma rede Wi-Fi.'), 20000);
       peer.on('open', () => {
         if (codigo) {
           gravarSala({ codigo, papel: 'convidado' });
@@ -25846,6 +25891,16 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         }
         return;
       }
+      if (m.venceu) {
+        // vitória de verdade: grava a fase e entrega o prêmio do chefe ao amigo
+        const n = m.venceu.fase;
+        data.done[n] = 1;
+        data.maxStage = Math.max(data.maxStage, Math.min(10, n + 1));
+        data.potions++;
+        premioBase(n);
+        save();
+        toast('CHEFE DERROTADO!');
+      }
       if (m.xp) ganharXp(m.xp);
       if (m.moedas) {
         data.coins += m.moedas;
@@ -25854,19 +25909,50 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       }
       if (!m.jogo) return;
       const j = m.jogo;
+      // a dificuldade é a do dono; a do convidado volta quando ele sai da sala
+      const minha = lerSala();
+      if (minha && minha.meuDiff == null) gravarSala({ ...minha, meuDiff: data.diff ?? 1 });
+      data.diff = j.diff;
       if (corrida !== j.run) {
+        aviso();
+        document.getElementById('abre')?.remove();
         corrida = j.run;
         const sl = lerSala();
         if (sl && sl.meuStage == null) gravarSala({ ...sl, meuStage: data.stage });
         data.stage = j.stage;
         vistos.clear();
         startGame();
-        const aviso = document.getElementById('panel');
-        if (aviso) aviso.style.display = 'none';
+        const painel = document.getElementById('panel');
+        if (painel) painel.style.display = 'none';
       }
       game.spawn = 999;
       game.wave = j.wave;
+      // entra e sai das casas junto com o dono
+      if (j.casa && !game.inside && !game.boss) {
+        game.player.x = j.casa.i * 640 + 321;
+        useDoor();
+        if (game.inside) game.inside.junto = true;
+      } else if (!j.casa && game.inside) {
+        if (!game.inside.junto) return;
+        useDoor();
+      }
       if (j.castle && !game.castle) openCastle();
+      game.liberado = true;
+      if (j.castle === 'dentro') {
+        if (game.castle !== 'dentro') {
+          // chega na porta: o próprio jogo faz a entrada no castelo
+          game.castle = 'porta';
+          game.player.x = game.gate - game.world;
+        }
+      } else {
+        game.castle = j.castle;
+        game.gate = j.gate;
+      }
+      const hud = document.getElementById('bossHud');
+      if (j.chefe && hud.style.display !== 'block') {
+        hud.innerHTML = j.placa;
+        hud.style.display = 'block';
+      } else if (!j.chefe) hud.style.display = 'none';
       const copia = (dados) => {
         let v = vistos.get(dados.nid);
         if (!v) vistos.set(dados.nid, (v = { o: {}, hp: dados.hp }));
@@ -25883,6 +25969,12 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       ganharXp(n);
       if (papel === 'dono') manda({ xp: n });
     };
+    // o jogo só chama o prêmio quando o chefe cai de vez (depois das voltas e cenas)
+    const premioBase = premioChefe;
+    premioChefe = function (n) {
+      if (papel === 'dono') manda({ venceu: { fase: n } });
+      return premioBase(n);
+    };
     const morreInimigo = enemyDie,
       morreChefe = bossDie,
       cair = defeat;
@@ -25890,7 +25982,8 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       if (papel !== 'convidado' || !con) return morreInimigo(e);
     };
     bossDie = function () {
-      if (papel !== 'convidado' || !con) return morreChefe();
+      if (papel === 'convidado' && con) return;
+      morreChefe();
     };
     defeat = function () {
       if (papel !== 'convidado' || !con) return cair();
@@ -25899,7 +25992,9 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       toast('SEU AMIGO TE LEVANTOU!');
     };
     setInterval(() => {
+      window.__online = !!(con && con.open);
       if (!con || !con.open) return;
+      game.liberado = true;
       const p = game.player,
         m = { eu: game.on && p ? { i: data.hero, x: p.x, y: p.y, face: p.face || 1, walk: p.walk, attack: p.attack, deus: heroLv(data.hero) >= 10, andando: !!game.dir || Math.abs(p.vx || 0) > 40 } : null };
       if (papel === 'dono') {
@@ -25917,13 +26012,18 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         }
         if (data.coins > moedas) m.moedas = data.coins - moedas;
         moedas = data.coins;
-        if (game.on && p) {
+        // passagens fundas (porão, masmorras) são só de quem entrou
+        if (game.on && p && !(game.inside && (game.inside.exp || game.inside.porao))) {
           for (const e of game.boss ? [...game.enemies, game.boss] : game.enemies) e.nid = e.nid || nid++;
           m.jogo = {
             run: game.run,
             stage: data.stage,
+            diff: data.diff ?? 1,
             wave: game.wave,
-            castle: !!game.castle,
+            castle: game.castle || null,
+            gate: game.gate,
+            casa: game.inside && game.inside.i !== undefined ? { i: game.inside.i, crypt: !!game.inside.crypt } : null,
+            placa: game.boss ? document.getElementById('bossHud').innerHTML : '',
             inimigos: game.enemies.map(limpo),
             chefe: limpo(game.boss),
           };
