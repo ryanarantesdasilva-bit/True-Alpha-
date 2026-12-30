@@ -5289,7 +5289,7 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
     if (v[slot]) v[slot](x, y, k);
   }
   function drawFx() {
-    for (const f of game.fx || []) {
+    for (const f of [...(game.fx || []), ...(game.fxAmigo || [])]) {
       const k = 1 - f.life / f.max,
         x = f.x,
         y = floor - 70;
@@ -7360,7 +7360,7 @@ ${bar('VIDA', st.hp, 650, '#e0455f')}${bar('ATQ', st.atk, 200, '#ffab00')}${bar(
     });
   }
   function drawBolts() {
-    for (const q of game.bolts || []) {
+    for (const q of [...(game.bolts || []), ...(game.tirosAmigo || [])]) {
       const s = Math.sign(q.vx);
       if (q.kind === 'arrow') {
         line('#7a4a2c', 5, [
@@ -25418,8 +25418,9 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         updateHud();
         return;
       }
-      cai();
+      if (!window.__caiu || !window.__caiu()) cai();
     };
+    window.__derrota = cai;
     const porta = useDoor;
     useDoor = function () {
       if (!game.on) return;
@@ -25788,41 +25789,95 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
             sc.onerror = erro;
             document.head.appendChild(sc);
           });
+    let peerAtual = null,
+      volta = 0, // tentativas de reconexão em andamento (convidado)
+      ouvido = 0,
+      jaLigou = false;
     function ligar(c) {
       con = c;
       c.on('open', () => {
+        if (c !== con) return;
+        const denovo = jaLigou;
+        jaLigou = true;
+        clearInterval(volta);
+        volta = 0;
+        ouvido = performance.now();
         bt.textContent = '🌐 CONECTADO';
         clearTimeout(tempo);
-        if (papel === 'dono')
+        if (denovo) {
+          aviso();
+          toast('RECONECTADO!');
+        } else if (papel === 'dono')
           aviso('AMIGO CONECTADO!', 'COMEÇAR JUNTOS', () => {
             aviso();
             startGame();
           });
         else aviso('CONECTADO! Esperando o amigo começar a partida...');
-        corrida = null;
+        if (!denovo) corrida = null;
         seq = recebido = 0;
         parado = false;
         quer = querAmigo = castelo = null;
         window.__convidado = papel === 'convidado';
         vistos.clear();
         moedas = data.coins;
+        chamar();
       });
-      c.on('data', (t) => receber(JSON.parse(t)));
-      c.on('close', () => {
-        con = amigo = null;
-        quer = querAmigo = castelo = null;
+      c.on('data', (t) => {
+        if (c !== con) return;
+        ouvido = performance.now();
+        receber(JSON.parse(t));
+      });
+      c.on('close', () => caiu(c));
+    }
+    function caiu(c) {
+      if (c !== con) return;
+      con = amigo = null;
+      quer = querAmigo = castelo = null;
+      if (papel === 'dono') {
         window.__convidado = false;
         vistos.clear();
-        toast('AMIGO DESCONECTOU');
-        const sl = lerSala();
-        if (papel === 'dono') bt.textContent = 'SALA ' + sl.codigo;
-        else {
-          papel = '';
-          bt.textContent = '🌐 ONLINE';
-          minhaFase();
-        }
-      });
+        toast('AMIGO DESCONECTOU. ESPERANDO VOLTAR...');
+        bt.textContent = 'SALA ' + lerSala().codigo;
+      } else reconectar();
     }
+    function reconectar() {
+      if (volta) return;
+      const codigo = lerSala().codigo,
+        inicio = performance.now();
+      let tentativa = null;
+      toast('CONEXÃO CAIU. RECONECTANDO...');
+      bt.textContent = '🌐 RECONECTANDO';
+      volta = setInterval(() => {
+        if (performance.now() - inicio > 60000) return desistir();
+        if (peerAtual.destroyed) return desistir();
+        if (peerAtual.disconnected) return peerAtual.reconnect();
+        if (tentativa && tentativa !== con) tentativa.close();
+        tentativa = peerAtual.connect('truealpha-' + codigo, { reliable: true });
+        ligar(tentativa);
+      }, 4000);
+    }
+    function desistir() {
+      clearInterval(volta);
+      volta = 0;
+      con = null;
+      papel = '';
+      jaLigou = false;
+      window.__convidado = false;
+      vistos.clear();
+      peerAtual.destroy();
+      bt.textContent = '🌐 ONLINE';
+      minhaFase();
+      toast('NÃO DEU PARA RECONECTAR');
+    }
+    // ligação muda (app em segundo plano, Wi-Fi trocado) conta como queda
+    setInterval(() => {
+      if (con && con.open && !document.hidden && performance.now() - ouvido > 8000) {
+        const velha = con;
+        caiu(velha);
+        velha.close();
+      }
+    }, 1000);
+    document.addEventListener('visibilitychange', () => (ouvido = performance.now()));
     let tempo = 0;
     function aviso(texto, rotulo, acao) {
       document.querySelectorAll('[data-convite]').forEach((x) => x.remove());
@@ -25919,8 +25974,11 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         peer.destroy();
         aviso(motivo, 'TENTAR DE NOVO', () => bt.onclick(codigo));
       };
+      peerAtual = peer;
+      peer.on('call', atenderVoz);
+      jaLigou = false;
       peer.on('error', (e) => {
-        if (con && con.open) return;
+        if (jaLigou || (con && con.open)) return;
         falhou(
           e.type === 'peer-unavailable'
             ? 'Sala não encontrada. Quem criou precisa estar com o jogo aberto.'
@@ -25943,7 +26001,14 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
           convidar(meu);
         }
       });
-      if (!codigo) peer.on('connection', (c) => (con ? c.close() : ligar(c)));
+      if (!codigo)
+        peer.on('connection', (c) => {
+          // o amigo voltando substitui a ligação antiga que ficou pendurada
+          if (con && con.open && performance.now() - ouvido < 3000) return c.close();
+          const velha = con;
+          ligar(c);
+          if (velha) velha.close();
+        });
     };
     function receber(m) {
       if ('eu' in m) {
@@ -25953,6 +26018,11 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         if (amigo) amigo.vx0 = antes && antes.area === amigo.area ? antes.vx0 : amigo.x;
       }
       if ('quer' in m) querAmigo = m.quer;
+      if (FRASES[m.fala]) {
+        falaAmigo = { k: m.fala, t: performance.now() };
+        toast('AMIGO: ' + FRASES[m.fala]);
+        sound(700, 0.15);
+      }
       if (papel === 'dono') {
         if (m.seq) recebido = m.seq;
         if (m.sair && game.inside && game.inside.exp) window.__exp.sai(false);
@@ -25981,6 +26051,10 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         save();
         updateHud();
       }
+      if (m.fim && game.player) {
+        toast('VOCÊS DOIS CAÍRAM');
+        game.player.acabou = true;
+      }
       if (m.parado && !parado) toast('ESPERANDO SEU AMIGO...');
       parado = !!m.parado;
       if (!m.jogo) return;
@@ -25989,7 +26063,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       const minha = lerSala();
       if (minha && minha.meuDiff == null) gravarSala({ ...minha, meuDiff: data.diff ?? 1 });
       data.diff = j.diff;
-      if (corrida !== j.run) {
+      if (corrida !== j.run || data.stage !== j.stage) {
         aviso();
         document.getElementById('abre')?.remove();
         corrida = j.run;
@@ -26076,8 +26150,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       return premioBase(n);
     };
     const morreInimigo = enemyDie,
-      morreChefe = bossDie,
-      cair = defeat;
+      morreChefe = bossDie;
     enemyDie = function (e) {
       if (papel !== 'convidado' || !con) return morreInimigo(e);
     };
@@ -26085,16 +26158,235 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       if (papel === 'convidado' && con) return;
       morreChefe();
     };
-    defeat = function () {
-      if (papel !== 'convidado' || !con) return cair();
-      game.player.hp = game.player.max * 0.5;
-      game.player.inv = 3;
-      toast('SEU AMIGO TE LEVANTOU!');
+    /* ----- cair e reviver: quem cai espera o amigo chegar perto ----- */
+    let socorro = 0,
+      fora = 0,
+      fim = false;
+    const placaQueda = document.createElement('div');
+    placaQueda.style.cssText = placaEspera.style.cssText;
+    placaQueda.style.top = '44%';
+    document.getElementById('app').appendChild(placaQueda);
+    const parceiroNaTela = () => online() && !!jaLigou;
+    window.__caiu = () => {
+      if (!parceiroNaTela() || game.duel || game.tower || (game.inside && game.inside.porao)) {
+        // sozinho numa passagem: o convidado levanta, o dono cai de verdade
+        if (papel !== 'convidado' || !online()) return false;
+        game.player.hp = game.player.max * 0.5;
+        game.player.inv = 3;
+        return true;
+      }
+      const p = game.player;
+      p.caido = true;
+      p.hp = 0;
+      socorro = fora = 0;
+      updateHud();
+      return true;
     };
+    function levantar(parte) {
+      const p = game.player;
+      p.caido = false;
+      p.hp = p.max * parte;
+      p.inv = 3;
+      data.hp = p.hp;
+      socorro = 0;
+      updateHud();
+      toast('DE PÉ!');
+      sound(660, 0.4);
+    }
+    // caído não usa botões nem teclas (o analógico é zerado a cada quadro)
+    for (const tipo of ['pointerdown', 'keydown'])
+      addEventListener(
+        tipo,
+        (e) => {
+          if (!game.on || !game.player || !game.player.caido) return;
+          if (tipo === 'pointerdown' && !e.target.closest('#controls, #stick')) return;
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        },
+        true,
+      );
+    for (const nome of ['jump', 'attack']) {
+      const antes = nome === 'jump' ? jump : attack,
+        nova = (...a) => (game.player && game.player.caido ? undefined : antes(...a));
+      if (nome === 'jump') jump = nova;
+      else attack = nova;
+    }
+    function quedas(dt) {
+      const p = game.player;
+      if (!p.caido) return;
+      p.hp = 0;
+      p.inv = 1;
+      data.hp = 1;
+      if (!online()) {
+        // o amigo sumiu: depois de um tempo levanta sozinho, mais fraco
+        if ((fora += dt) > 20) levantar(0.25);
+        return;
+      }
+      fora = 0;
+      const a = amigo;
+      if (a && a.caido) {
+        if (papel === 'dono') {
+          p.caido = false;
+          fim = true;
+          window.__derrota();
+        }
+        return;
+      }
+      const perto = a && a.area === area() && Math.abs(a.x - (p.x + camera())) < 90;
+      socorro = perto ? socorro + dt : 0;
+      if (socorro >= 2) levantar(0.5);
+    }
+    setInterval(() => {
+      const p = game.player;
+      const texto =
+        !game.on || !p
+          ? ''
+          : p.acabou
+            ? 'VOCÊS DOIS CAÍRAM. ESPERE SEU AMIGO RECOMEÇAR'
+            : p.caido
+            ? socorro > 0
+              ? 'SEU AMIGO ESTÁ TE LEVANTANDO... ' + Math.min(100, Math.round(socorro * 50)) + '%'
+              : amigo && amigo.caido
+                ? 'VOCÊS DOIS CAÍRAM'
+                : 'VOCÊ CAIU! SEU AMIGO PRECISA CHEGAR PERTO'
+            : online() && amigo && amigo.caido
+              ? 'SEU AMIGO CAIU! FIQUE PERTO DELE ' + (amigo.socorro ? Math.min(100, Math.round(amigo.socorro * 50)) + '%' : '')
+              : '';
+      placaQueda.textContent = texto;
+      placaQueda.style.display = texto ? 'block' : 'none';
+    }, 100);
+    /* ----- reações: um balão em cima de quem falou ----- */
+    const FRASES = ['VEM CÁ!', 'SOCORRO!', 'ESPERA!', 'BOA!'];
+    const reacoes = document.createElement('div');
+    reacoes.style.cssText = 'position:absolute;right:12px;top:34%;z-index:4;display:none;flex-direction:column;align-items:flex-end;gap:4px';
+    const lista = document.createElement('div');
+    lista.style.cssText = 'display:none;flex-direction:column;gap:4px;order:2';
+    const botaoFala = (texto, acao) => {
+      const b = document.createElement('button');
+      b.textContent = texto;
+      b.style.cssText = 'min-width:34px;min-height:30px;margin:0;padding:4px 10px;font-size:11px;background:#180a1ee8;color:#ffe9b0;border:1px solid #c9892f;border-radius:14px;touch-action:none';
+      b.onpointerdown = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        acao();
+      };
+      return b;
+    };
+    let minhaFala = null,
+      falaEnviar = null,
+      falaAmigo = null;
+    FRASES.forEach((f, k) =>
+      lista.appendChild(
+        botaoFala(f, () => {
+          lista.style.display = 'none';
+          if (minhaFala && performance.now() - minhaFala.t < 1000) return;
+          minhaFala = { k, t: performance.now() };
+          falaEnviar = k;
+        }),
+      ),
+    );
+    const abrir = botaoFala('💬', () => (lista.style.display = lista.style.display === 'none' ? 'flex' : 'none'));
+    abrir.setAttribute('aria-label', 'Reações');
+    reacoes.append(abrir, lista);
+    document.getElementById('app').appendChild(reacoes);
+    setInterval(() => (reacoes.style.display = game.on && online() ? 'flex' : 'none'), 200);
+    function balao(fala, x, y) {
+      if (!fala || performance.now() - fala.t > 2500) return;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 14px "PX",monospace';
+      const t = FRASES[fala.k],
+        w = ctx.measureText(t).width + 18;
+      x = Math.max(w / 2 + 4, Math.min(956 - w / 2, x));
+      ctx.fillStyle = '#c9892f';
+      ctx.fillRect(x - w / 2 - 2, y - 14, w + 4, 28);
+      ctx.fillStyle = '#180a1e';
+      ctx.fillRect(x - w / 2, y - 12, w, 24);
+      ctx.fillStyle = '#ffe9b0';
+      ctx.fillText(t, x, y);
+      ctx.restore();
+    }
+    /* ----- voz: cada um liga o próprio microfone e a voz vai direto para o outro ----- */
+    let micro = null, // meu microfone ligado
+      enviando = null,
+      pedindo = false;
+    const somAmigo = new Audio();
+    somAmigo.autoplay = true;
+    const tocar = () => somAmigo.srcObject && somAmigo.play().catch(() => {});
+    // alguns celulares só liberam o som depois de um toque na tela
+    addEventListener('pointerdown', () => somAmigo.paused && tocar(), true);
+    const botaoMicro = botaoFala('🎤', () => (micro ? desligarMicro() : ligarMicro()));
+    botaoMicro.style.cssText += ';position:absolute;left:8px;width:30px;height:30px;min-width:0;min-height:0;padding:0;border-radius:50%;font-size:14px;z-index:6;display:none;pointer-events:auto';
+    const pintaMicro = () => {
+      botaoMicro.setAttribute('aria-label', micro ? 'Microfone ligado' : 'Microfone desligado');
+      botaoMicro.style.opacity = micro ? 1 : 0.65;
+      botaoMicro.style.background = micro ? '#1f7a37' : '#180a1ee8';
+    };
+    function chamar() {
+      if (enviando) enviando.close();
+      enviando = micro && online() ? peerAtual.call(con.peer, micro) : null;
+    }
+    async function ligarMicro() {
+      if (pedindo) return;
+      pedindo = true;
+      try {
+        micro = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        chamar();
+        toast('MICROFONE LIGADO');
+      } catch (e) {
+        aviso('Não deu para usar o microfone. Permita o microfone para o jogo e abra por um link https.');
+      }
+      pedindo = false;
+      pintaMicro();
+    }
+    function desligarMicro() {
+      micro?.getTracks().forEach((t) => t.stop());
+      micro = null;
+      chamar();
+      pintaMicro();
+    }
+    function atenderVoz(chamada) {
+      // só a voz de quem está na sala
+      if (!con || chamada.peer !== con.peer) return chamada.close();
+      chamada.on('stream', (voz) => {
+        somAmigo.srcObject = voz;
+        tocar();
+      });
+      chamada.answer();
+    }
+    setInterval(() => {
+      if (micro && (!peerAtual || peerAtual.destroyed)) desligarMicro();
+      // fica logo abaixo do ícone do personagem, ao lado da vida
+      const icone = document.querySelector('#quadro canvas');
+      if (icone) {
+        if (botaoMicro.parentElement !== icone.parentElement) {
+          icone.parentElement.style.position ||= 'relative';
+          icone.parentElement.appendChild(botaoMicro);
+          pintaMicro();
+        }
+        botaoMicro.style.left = icone.offsetLeft + (icone.offsetWidth - 30) / 2 + 'px';
+        botaoMicro.style.top = icone.offsetTop + icone.offsetHeight + 4 + 'px';
+      }
+      botaoMicro.style.display = online() || micro ? 'block' : 'none';
+    }, 300);
     // o convidado desliza os inimigos até onde o dono diz que eles estão
     const antesUpdate = update;
     update = function (dt) {
+      const eu = game.player;
+      if (eu && eu.caido) {
+        game.dir = 0;
+        eu.vx = eu.lunge = eu.attack = 0;
+      }
       antesUpdate(dt);
+      if (game.on && game.player) quedas(dt);
+      // golpes do amigo: só o desenho, o dano é calculado na tela dele
+      const perto = amigo && online() && amigo.area === area() ? amigo : null,
+        cam = camera();
+      for (const f of perto?.fx || []) f.life -= dt;
+      for (const q of perto?.tiros || []) q.x += q.vx * dt;
+      game.fxAmigo = (perto?.fx || []).filter((f) => f.life > 0).map((f) => ({ ...f, x: f.x - cam }));
+      game.tirosAmigo = (perto?.tiros || []).map((q) => ({ ...q, x: q.x - cam }));
       if (papel !== 'convidado' || !con || !game.on || sozinho()) return;
       const k = Math.min(1, dt * 18),
         c = camera();
@@ -26113,14 +26405,25 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       if (con.dataChannel && con.dataChannel.bufferedAmount > 16384) return;
       game.liberado = true;
       const p = game.player,
-        m = { eu: game.on && p ? { area: area(), i: data.hero, x: p.x + camera(), y: p.y, face: p.face || 1, walk: p.walk, attack: p.attack, deus: heroLv(data.hero) >= 10, andando: !!game.dir || Math.abs(p.vx || 0) > 40 } : null };
+        m = { eu: game.on && p ? { dur: p.dur, mv: game.mv,
+          fx: (game.fx || []).map((f) => ({ type: f.type, hero: f.hero, life: f.life, max: f.max, x: f.x + camera() })),
+          tiros: (game.bolts || []).map((q) => ({ x: q.x + camera(), y: q.y, vx: q.vx, kind: q.kind })),
+          hp: Math.max(0, p.hp / p.max), caido: !!p.caido, socorro, area: area(), i: data.hero, x: p.x + camera(), y: p.y, face: p.face || 1, walk: p.walk, attack: p.attack, deus: heroLv(data.hero) >= 10, andando: !!game.dir || Math.abs(p.vx || 0) > 40 } : null };
       m.quer = quer ? quer.chave : null;
+      if (falaEnviar !== null) {
+        m.fala = falaEnviar;
+        falaEnviar = null;
+      }
       if (pedeSair) {
         m.sair = true;
         pedeSair = false;
       }
       if (papel === 'dono') {
         m.parado = !game.on && !game.paused;
+        if (fim) {
+          m.fim = true;
+          fim = false;
+        }
         const sl = lerSala();
         if (game.on && p && sl) {
           if (retomar) {
@@ -26172,18 +26475,59 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       }
       manda(m);
     }, 50);
-    const antesHeroi = drawHero;
+    const antesHeroi = drawHero; // p.max > 1: é o herói em jogo, não um retrato
     drawHero = function (p, t) {
-      if (con && amigo && amigo.area === area()) {
+      if (p.max > 1 && con && amigo && amigo.area === area()) {
         const a = amigo;
         a.vx0 = Math.abs(a.x - a.vx0) > 250 ? a.x : a.vx0 + (a.x - a.vx0) * 0.35;
+        const x = a.vx0 - camera();
         ctx.save();
-        ctx.translate(a.vx0 - camera(), a.y);
+        ctx.translate(x, a.y);
+        if (a.caido) ctx.rotate((-Math.PI / 2) * a.face);
         ctx.scale(a.face, 1);
-        skinApoio(a.i, a.deus, a.andando, a.attack > 0);
+        skinApoio(a.i, a.deus, a.andando && !a.caido, a.attack > 0 && !a.caido);
+        if (a.attack > 0 && !a.caido) {
+          const heroi = data.hero,
+            golpeAtual = game.mv;
+          data.hero = a.i;
+          game.mv = a.mv;
+          try {
+            attackFx({ attack: a.attack, dur: a.dur });
+          } catch (e) {
+          } finally {
+            data.hero = heroi;
+            game.mv = golpeAtual;
+          }
+        }
+        ctx.restore();
+        const y = a.y - (a.caido ? 110 : 190);
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.font = '900 13px "PX",monospace';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#14040a';
+        ctx.strokeText(heroes[a.i].name, x, y - 6);
+        ctx.fillStyle = '#ffe9b0';
+        ctx.fillText(heroes[a.i].name, x, y - 6);
+        ctx.fillStyle = '#14040a';
+        ctx.fillRect(x - 37, y - 1, 74, 10);
+        ctx.fillStyle = a.hp > 0.35 ? '#5fd46a' : '#e8414f';
+        ctx.fillRect(x - 35, y + 1, 70 * Math.min(1, a.hp), 6);
         ctx.restore();
       }
-      antesHeroi(p, t);
+      if (!p.caido) antesHeroi(p, t);
+      else {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((-Math.PI / 2) * (p.face || 1));
+        ctx.translate(-p.x, -p.y);
+        antesHeroi(p, t);
+        ctx.restore();
+      }
+      if (con && p.max > 1) {
+        balao(minhaFala, p.x, p.y - 195);
+        if (amigo && amigo.area === area()) balao(falaAmigo, amigo.vx0 - camera(), amigo.y - 230);
+      }
     };
   }
 
