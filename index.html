@@ -2630,7 +2630,15 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
       return;
     }
     if (data.hero === 0) n *= 0.8;
+    if (heroLv(data.hero) >= 18) n *= 0.85;
+    p.combo = 0;
     p.hp -= Math.max(n * 0.4, n - s.def * 0.6);
+    if (p.hp <= 0 && heroLv(data.hero) >= 16 && !p.reviveu) {
+      p.reviveu = true;
+      p.hp = p.max * 0.35;
+      toast('SEGUNDA CHANCE!');
+      burst(p.x, p.y - 60, '#ffd23f', 30);
+    }
     p.inv = 0.6;
     game.shake = 7;
     burst(p.x, p.y - 45, '#d63e4b', 10);
@@ -4752,7 +4760,7 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
       toast('RECARGA: ' + Math.ceil(left) + 's');
       return;
     }
-    const cd = s[4] * 1.35 * (1 - heroLv(data.hero) * 0.03);
+    const cd = s[4] * 1.35 * (1 - Math.min(15, heroLv(data.hero)) * 0.03);
     if (slot === 's1') p.skill = cd;
     else game.cd2 = cd;
     golpeNome(s[0]);
@@ -5383,8 +5391,8 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
     return { ...s, hp: s.hp + l * 12 + (l >= 10 ? 60 : 0), atk: (s.atk + l * 4) * g * 0.85, def: s.def + l };
   }
   function upHero(i) {
-    if (heroLv(i) >= 10) {
-      toast('NÍVEL MÁXIMO: DEUS');
+    if (heroLv(i) >= 20) {
+      toast('NÍVEL MÁXIMO: 20');
       return;
     }
     const c = 60 * (heroLv(i) + 1);
@@ -5397,7 +5405,8 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
     data.hl[i] = heroLv(i) + 1;
     save();
     showPanel('heroes');
-    toast('NV. ' + heroLv(i) + ': +ATAQUE, +VIDA, +DEFESA, RECARGA MENOR');
+    const t = { 12: 'TALENTO: ROUBO DE VIDA', 14: 'TALENTO: GOLPE CRÍTICO', 16: 'TALENTO: SEGUNDA CHANCE', 18: 'TALENTO: PELE DE PEDRA', 20: 'TALENTO: LENDA (+25% DANO)' }[heroLv(i)];
+    toast(t || 'NV. ' + heroLv(i) + ': +ATAQUE, +VIDA, +DEFESA');
     sound(700);
   }
   function upWeapon() {
@@ -6757,8 +6766,8 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
 <div class="hsMain">
 <div class="roster">${heroes.map((x, j) => `<button class="${j === i ? 'on' : ''}" style="--c:${HERO[j].cor}" onclick="chooseHero(${j})" aria-label="${x.name}"><img src="${heroLv(j) >= 10 ? godPreview(j) : preview(j)}" alt=""><small>${x.name.split(' ')[0]}</small></button>`).join('')}</div>
 <div class="show"><b class="nm">${god() ? GODS[i] : h.name}</b><span class="tm">${H.tema} • Nv. ${l}</span><canvas id="pv" width="150" height="160"></canvas><span class="tm" id="pvName"></span>
-${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar('DEF', st.def, 45, '#4aa8ff')}
-<div class="btns"><button onclick="upHero(${i})">${l >= 10 ? 'NÍVEL MÁX' : 'UPAR 🪙' + c}</button><button onclick="awaken()">${a >= 3 ? 'ARMA ★★★' : 'DESPERTAR 🪙' + 250 * (a + 1)}</button></div></div>
+${bar('VIDA', st.hp, 650, '#e0455f')}${bar('ATQ', st.atk, 200, '#ffab00')}${bar('DEF', st.def, 60, '#4aa8ff')}
+<div class="btns"><button onclick="upHero(${i})">${l >= 20 ? 'NÍVEL MÁX' : 'UPAR 🪙' + c}</button><button onclick="awaken()">${a >= 3 ? 'ARMA ★★★' : 'DESPERTAR 🪙' + 250 * (a + 1)}</button></div></div>
 <div class="info"><div class="tabs">${['PODERES', 'GOLPES', 'DEUS'].map((n, k) => `<button class="${k === tab ? 'on' : ''}" onclick="setTab(${k})">${n}</button>`).join('')}</div><div class="scroll">${info}</div></div>
 </div>
 <div class="hsFoot"><div class="stages">${stages
@@ -7101,6 +7110,25 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
   const atkK = (p) => (p.attack > 0 ? Math.min(1, Math.max(0, 1 - p.attack / (p.dur || 0.27))) : 0);
 
   function hit(mult, o) {
+    const alvos = () => game.enemies.reduce((t, e) => t + e.hp, 0) + (game.boss ? game.boss.hp : 0),
+      antes = alvos();
+    const acertou = golpe(mult, o);
+    const p = game.player;
+    if (!p || alvos() >= antes) return acertou;
+    if (heroLv(data.hero) >= 12) p.hp = Math.min(p.max, p.hp + p.max * 0.015);
+    p.combo = (p.combo || 0) + 1;
+    if (p.combo % 10 === 0) {
+      const moedas = Math.min(50, p.combo);
+      data.coins += moedas;
+      p.hp = Math.min(p.max, p.hp + p.max * 0.05);
+      toast('COMBO ' + p.combo + '! +' + moedas + ' MOEDAS');
+      burst(p.x, p.y - 80, '#ffd23f', 18);
+      save();
+      updateHud();
+    }
+    return acertou;
+  }
+  function golpe(mult, o) {
     const p = game.player,
       h = data.hero,
       f = p.face || 1;
@@ -7111,6 +7139,11 @@ ${bar('VIDA', st.hp, 500, '#e0455f')}${bar('ATQ', st.atk, 140, '#ffab00')}${bar(
       toast('CRÍTICO!');
     }
     if (h === 2 && p.hp < p.max * 0.5) dmg *= 1.4;
+    if (heroLv(h) >= 14 && Math.random() < 0.15) {
+      dmg *= 1.8;
+      toast('CRÍTICO!');
+    }
+    if (heroLv(h) >= 20) dmg *= 1.25;
     const inReach = (x, extra) => {
       const d = (x - p.x) * f;
       return o.back ? Math.abs(x - p.x) < o.r + extra : d > -35 && d < o.r + extra;
@@ -25622,54 +25655,319 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       return game.inside;
     };
   }
-  /* a armadura aparece no herói: tinge cabeça, tronco e pés seguindo o contorno do desenho */
+  /* ===== ONLINE COOPERATIVO: quem cria a sala comanda as fases e os inimigos ===== */
   {
-    const antes = cached,
-      memo = {},
-      FAIXA = { elmo: [0, 0.24], peito: [0.42, 0.68], botas: [0.83, 1] };
-    cached = function (g, key, f) {
-      const u = arm().usa;
-      if (!/^[hg]\d/.test(key) || !(u.elmo || u.peito || u.botas)) return antes(g, key, f);
-      const id = key + u.elmo + u.peito + u.botas,
-        agora = performance.now();
-      let m = memo[id];
-      if (!m || agora - m.t > 1000) {
-        const c = (m && m.c) || mk(400, 340),
-          q = c.getContext('2d', { willReadFrequently: true });
-        q.clearRect(0, 0, 400, 340);
-        q.save();
-        q.translate(200, 280);
-        antes(q, key, f);
-        q.restore();
-        const px = q.getImageData(0, 0, 400, 340).data;
-        let topo = 340,
-          base = 0;
-        for (let y = 0; y < 340; y++)
-          for (let x = 0; x < 400; x += 2)
-            if (px[(y * 400 + x) * 4 + 3] > 200) {
-              topo = Math.min(topo, y);
-              base = y;
-              break;
-            }
-        q.save();
-        q.globalCompositeOperation = 'source-atop';
-        q.globalAlpha = 0.55;
-        for (const k in FAIXA) {
-          if (!u[k]) continue;
-          q.fillStyle = CONJ[u[k]].cor;
-          const [de, ate] = FAIXA[k];
-          q.fillRect(0, topo + (base - topo) * de, 400, (base - topo) * (ate - de));
+    let con = null,
+      papel = '',
+      amigo = null,
+      corrida = null,
+      moedas = 0,
+      nid = 1,
+      retomar = null;
+    const vistos = new Map();
+    const lerSala = () => {
+        try {
+          return JSON.parse(localStorage.getItem('trueAlphaSala'));
+        } catch (e) {
+          return null;
         }
-        q.restore();
-        m = memo[id] = { c, t: agora };
+      },
+      gravarSala = (v) => {
+        try {
+          localStorage.setItem('trueAlphaSala', JSON.stringify(v));
+        } catch (e) {}
+      };
+    // devolve ao convidado a fase do jogo solo dele
+    const minhaFase = () => {
+      const sl = lerSala();
+      if (sl && sl.meuStage != null) {
+        data.stage = sl.meuStage;
+        delete sl.meuStage;
+        gravarSala(sl);
+        save();
       }
-      const liso = g.imageSmoothingEnabled;
-      g.imageSmoothingEnabled = false;
-      g.drawImage(m.c, -200, -280);
-      g.imageSmoothingEnabled = liso;
+    };
+    setTimeout(minhaFase, 500);
+    const bt = document.createElement('button');
+    bt.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);top:2px;z-index:50;font-size:10px;padding:5px 8px';
+    bt.textContent = '🌐 ONLINE';
+    document.getElementById('app').appendChild(bt);
+    // só aparece depois da abertura, para ela não ficar por cima do jogo
+    setInterval(() => (bt.style.display = document.getElementById('abre') ? 'none' : 'block'), 300);
+    const manda = (m) => con && con.open && con.send(JSON.stringify(m));
+    const limpo = (o) => o && Object.fromEntries(Object.entries(o).filter(([, v]) => v === null || typeof v !== 'object'));
+    const lib = () =>
+      window.Peer
+        ? Promise.resolve()
+        : new Promise((ok, erro) => {
+            const sc = document.createElement('script');
+            sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';
+            sc.onload = ok;
+            sc.onerror = erro;
+            document.head.appendChild(sc);
+          });
+    function ligar(c) {
+      con = c;
+      c.on('open', () => {
+        bt.textContent = '🌐 CONECTADO';
+        toast('AMIGO CONECTADO!');
+        corrida = null;
+        moedas = data.coins;
+      });
+      c.on('data', (t) => receber(JSON.parse(t)));
+      c.on('close', () => {
+        con = amigo = null;
+        vistos.clear();
+        toast('AMIGO DESCONECTOU');
+        const sl = lerSala();
+        if (papel === 'dono') bt.textContent = 'SALA ' + sl.codigo;
+        else {
+          papel = '';
+          bt.textContent = '🌐 ONLINE';
+          minhaFase();
+        }
+      });
+    }
+    bt.onclick = async () => {
+      if (papel) return;
+      const salva = lerSala(),
+        continuar =
+          salva && confirm('Continuar a sala ' + salva.codigo + (salva.papel === 'dono' ? ' (fase ' + (salva.stage + 1) + ')' : '') + '?');
+      let codigo = continuar
+        ? salva.papel === 'dono' ? '' : salva.codigo
+        : prompt('Para CRIAR uma sala nova, deixe vazio e toque OK.\nPara ENTRAR, digite o código do amigo.');
+      if (codigo === null) return;
+      codigo = codigo.trim();
+      try {
+        await lib();
+      } catch (e) {
+        return toast('SEM INTERNET');
+      }
+      const meu = continuar && !codigo ? salva.codigo : String(Math.floor(100000 + Math.random() * 900000)),
+        peer = new Peer(codigo ? undefined : 'truealpha-' + meu);
+      papel = codigo ? 'convidado' : 'dono';
+      peer.on('error', () => {
+        papel = '';
+        bt.textContent = '🌐 ONLINE';
+        toast('NÃO CONECTOU. TENTE DE NOVO');
+        peer.destroy();
+      });
+      peer.on('open', () => {
+        if (codigo) {
+          gravarSala({ codigo, papel: 'convidado' });
+          ligar(peer.connect('truealpha-' + codigo, { reliable: true }));
+        } else {
+          retomar = continuar ? salva : null;
+          if (!continuar) gravarSala({ codigo: meu, papel: 'dono', stage: data.stage, wave: 0 });
+          else data.stage = salva.stage;
+          bt.textContent = 'SALA ' + meu;
+          alert('Código da sala: ' + meu + '\nMande para seu amigo.');
+        }
+      });
+      if (!codigo) peer.on('connection', (c) => (con ? c.close() : ligar(c)));
+    };
+    function receber(m) {
+      if (m.eu) amigo = m.eu;
+      if (papel === 'dono') {
+        for (const [id, d] of m.dano || []) {
+          const e = game.boss && game.boss.nid === id ? game.boss : game.enemies.find((x) => x.nid === id);
+          if (!e) continue;
+          e.hp -= d;
+          e.hit = 0.15;
+          if (e.hp <= 0) e === game.boss ? bossDie() : enemyDie(e);
+        }
+        return;
+      }
+      if (m.xp) ganharXp(m.xp);
+      if (m.moedas) {
+        data.coins += m.moedas;
+        save();
+        updateHud();
+      }
+      if (!m.jogo) return;
+      const j = m.jogo;
+      if (corrida !== j.run) {
+        corrida = j.run;
+        const sl = lerSala();
+        if (sl && sl.meuStage == null) gravarSala({ ...sl, meuStage: data.stage });
+        data.stage = j.stage;
+        vistos.clear();
+        startGame();
+        const aviso = document.getElementById('panel');
+        if (aviso) aviso.style.display = 'none';
+      }
+      game.spawn = 999;
+      game.wave = j.wave;
+      if (j.castle && !game.castle) openCastle();
+      const copia = (dados) => {
+        let v = vistos.get(dados.nid);
+        if (!v) vistos.set(dados.nid, (v = { o: {}, hp: dados.hp }));
+        Object.assign(v.o, dados);
+        v.hp = dados.hp;
+        return v.o;
+      };
+      game.enemies = j.inimigos.map(copia);
+      game.boss = j.chefe ? copia(j.chefe) : null;
+    }
+    const ganharXp = gainXp;
+    gainXp = function (n) {
+      if (papel === 'convidado' && con) return;
+      ganharXp(n);
+      if (papel === 'dono') manda({ xp: n });
+    };
+    const morreInimigo = enemyDie,
+      morreChefe = bossDie,
+      cair = defeat;
+    enemyDie = function (e) {
+      if (papel !== 'convidado' || !con) return morreInimigo(e);
+    };
+    bossDie = function () {
+      if (papel !== 'convidado' || !con) return morreChefe();
+    };
+    defeat = function () {
+      if (papel !== 'convidado' || !con) return cair();
+      game.player.hp = game.player.max * 0.5;
+      game.player.inv = 3;
+      toast('SEU AMIGO TE LEVANTOU!');
+    };
+    setInterval(() => {
+      if (!con || !con.open) return;
+      const p = game.player,
+        m = { eu: game.on && p ? { i: data.hero, x: p.x, y: p.y, face: p.face || 1, walk: p.walk, attack: p.attack } : null };
+      if (papel === 'dono') {
+        const sl = lerSala();
+        if (game.on && p && sl) {
+          if (retomar) {
+            // volta para a mesma fase e onda em que a dupla parou
+            if (data.stage !== retomar.stage) {
+              data.stage = retomar.stage;
+              startGame();
+            }
+            game.wave = Math.min(retomar.wave, waves());
+            retomar = null;
+          } else gravarSala({ ...sl, stage: data.stage, wave: game.wave });
+        }
+        if (data.coins > moedas) m.moedas = data.coins - moedas;
+        moedas = data.coins;
+        if (game.on && p) {
+          for (const e of game.boss ? [...game.enemies, game.boss] : game.enemies) e.nid = e.nid || nid++;
+          m.jogo = {
+            run: game.run,
+            stage: data.stage,
+            wave: game.wave,
+            castle: !!game.castle,
+            inimigos: game.enemies.map(limpo),
+            chefe: limpo(game.boss),
+          };
+        }
+      } else {
+        // dano feito aqui = o quanto a vida caiu desde a última atualização do dono
+        m.dano = [];
+        for (const [id, v] of vistos)
+          if (v.o.hp < v.hp) {
+            m.dano.push([id, v.hp - v.o.hp]);
+            v.hp = v.o.hp;
+          }
+      }
+      manda(m);
+    }, 66);
+    const antesHeroi = drawHero;
+    drawHero = function (p, t) {
+      if (con && amigo) {
+        const a = amigo,
+          st = Math.round(Math.sin(a.walk) * 3);
+        ctx.save();
+        ctx.translate(a.x, a.y);
+        ctx.scale(a.face, 1);
+        cached(ctx, 'r' + a.i + '_' + st, (c) => body(c, a.i, st));
+        ctx.translate(24, -58);
+        ctx.rotate(a.attack > 0 ? 1.9 : 0.5);
+        if (a.i !== 5) ctx.drawImage(weapon(heroes[a.i].weapon), -48, -72, 96, 96);
+        ctx.restore();
+      }
+      antesHeroi(p, t);
     };
   }
 
+  /* ===== PARCEIRO: outro herói entra por 10 s e luta junto ===== */
+  {
+    let par = null,
+      espera = 0,
+      corrida = null;
+    const bt = document.createElement('button');
+    bt.style.cssText = 'position:absolute;right:10px;top:34%;z-index:3;display:none;font-size:12px;touch-action:none';
+    document.getElementById('app').appendChild(bt);
+    const chamar = () => {
+      const p = game.player;
+      if (!game.on || !p || par || espera > 0) return;
+      const i = (data.hero + 1 + Math.floor(Math.random() * (heroes.length - 1))) % heroes.length;
+      par = { i, x: p.x - (p.face || 1) * 70, face: p.face || 1, t: 10, cd: 0.3, passo: 0 };
+      espera = 40;
+      toast(heroes[i].name.toUpperCase() + ' ENTROU NA LUTA!');
+      burst(par.x, p.y - 60, '#ffd23f', 24);
+    };
+    bt.onpointerdown = chamar;
+    addEventListener('keydown', (e) => e.key.toLowerCase() === 'p' && chamar());
+    const antesUp = update;
+    update = camada('update', 'Parceiro', function (dt) {
+      antesUp(dt);
+      const p = game.player;
+      if (!p || !game.on) return;
+      if (corrida !== game.run) {
+        corrida = game.run;
+        par = null;
+        espera = 0;
+      }
+      espera = Math.max(0, espera - dt);
+      if (!par) return;
+      par.t -= dt;
+      par.cd -= dt;
+      if (par.t <= 0) {
+        burst(par.x, p.y - 60, '#ffd23f', 20);
+        par = null;
+        return;
+      }
+      let alvo = null;
+      for (const e of game.boss ? [...game.enemies, game.boss] : game.enemies)
+        if (!alvo || Math.abs(e.x - par.x) < Math.abs(alvo.x - par.x)) alvo = e;
+      const destino = alvo ? alvo.x : p.x - (p.face || 1) * 70,
+        d = destino - par.x;
+      if (d) par.face = Math.sign(d);
+      const anda = Math.abs(d) > (alvo ? 80 : 5);
+      if (anda) par.x += Math.sign(d) * Math.min(260 * dt, Math.abs(d));
+      par.passo = anda ? par.passo + dt * 8 : 0;
+      if (alvo && !anda && par.cd <= 0) {
+        par.cd = 0.7;
+        const x = p.x,
+          face = p.face;
+        p.x = par.x;
+        p.face = par.face;
+        golpe(0.6, { r: 120 });
+        p.x = x;
+        p.face = face;
+      }
+    });
+    const antesHeroi = drawHero;
+    drawHero = function (p, t) {
+      if (par && game.on) {
+        const st = Math.round(Math.sin(par.passo) * 3);
+        ctx.save();
+        ctx.translate(par.x, floor);
+        ctx.scale(par.face, 1);
+        cached(ctx, 'r' + par.i + '_' + st, (c) => body(c, par.i, st));
+        ctx.translate(24, -58);
+        ctx.rotate(par.cd > 0.5 ? 1.9 : 0.5);
+        if (par.i !== 5) ctx.drawImage(weapon(heroes[par.i].weapon), -48, -72, 96, 96);
+        ctx.restore();
+      }
+      antesHeroi(p, t);
+    };
+    setInterval(() => {
+      bt.style.display = game.on ? 'block' : 'none';
+      bt.textContent = par ? 'PARCEIRO ' + Math.ceil(par.t) + 's' : espera > 0 ? 'ESPERE ' + Math.ceil(espera) + 's' : '🤝 PARCEIRO';
+    }, 200);
+    window.__par = () => par;
+  }
 })();
 </script>
 <style>
