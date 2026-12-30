@@ -16380,7 +16380,7 @@ ${bar('VIDA', st.hp, 650, '#e0455f')}${bar('ATQ', st.atk, 200, '#ffab00')}${bar(
       const p = game.player;
       if (!p || !game.on) return;
       game.fade = Math.max(0, (game.fade || 0) - dt * 1.2);
-      if (game.castle === 'porta' && p.x >= game.gate - game.world - 50) entrar();
+      if (game.castle === 'porta' && p.x >= game.gate - game.world - 50 && window.__juntos('chefe', game.gate - game.world - 50)) entrar();
       else if (game.castle === 'dentro' && game.boss) game.boss.x = Math.max(70, Math.min(890, game.boss.x));
     });
     const barra = topBar;
@@ -23680,7 +23680,7 @@ ${bar('VIDA', st.hp, 650, '#e0455f')}${bar('ATQ', st.atk, 200, '#ffab00')}${bar(
         $('door').style.display = 'none';
       }
       roda(dt);
-      if (game.subPorta && game.on && !game.inside && game.player.x >= game.subPorta.x - game.world - 30) {
+      if (game.subPorta && game.on && !game.inside && game.player.x >= game.subPorta.x - game.world - 30 && window.__juntos('subchefe', game.subPorta.x - game.world - 30)) {
         game.subPorta = null;
         game.dir = 0;
         surge();
@@ -25270,7 +25270,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       const p = game.player;
       if (game.on && p && !game.duel && !game.tower && !game.inside) {
         if (!window.__online && game.castle === 'porta' && !game.liberado && !game.boss && !(data.exp || {})[data.stage + ':chefe'] && p.x >= game.gate - game.world - 140) return invade('chefe', 'chefe', {});
-        if (game.subPorta && !game.subLiberado && !(data.exp || {})[data.stage + ':sub'] && p.x >= game.subPorta.x - game.world - 110) return invade('sub', 'sub', {});
+        if (game.subPorta && !game.subLiberado && !(data.exp || {})[data.stage + ':sub'] && p.x >= game.subPorta.x - game.world - 110 && window.__juntos('sub', game.subPorta.x - game.world - 110)) return invade('sub', 'sub', {});
       }
       if (game.on && p && !game.duel) poderes(dt);
       roda(dt);
@@ -25375,7 +25375,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
           }
         }
       }
-      if (wx > n.len - 90 && !game.enemies.length && !n.fila.length) {
+      if (wx > n.len - 90 && !game.enemies.length && !n.fila.length && !window.__convidado) {
         if (n.f < MAPAS[n.kind].length - 1) {
           n.f++;
           game.fade = 1;
@@ -25445,6 +25445,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       const falta = game.enemies.length + n.fila.length;
       txt('goal', NOME[n.kind] + ' • ' + (n.f + 1) + '/' + MAPAS[n.kind].length + (n.chave ? ' • 🔑' : '') + (falta ? ' • INIMIGOS: ' + falta : ' • SIGA ▶'));
     };
+    window.__exp = { invade, sai, andar };
     const comeca = startGame;
     startGame = window.startGame = function () {
       game.liberado = game.subLiberado = game.fenixUsada = false;
@@ -25676,8 +25677,66 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       corrida = null,
       moedas = 0,
       nid = 1,
-      retomar = null;
+      retomar = null,
+      seq = 0,
+      recebido = 0,
+      parado = false;
     const vistos = new Map();
+    // cada jogador tem a sua câmera: na rua, a posição viaja em coordenadas do mundo
+    const camera = () => (game.inside ? (game.inside.exp ? game.inside.cam : 0) : game.castle === 'dentro' ? 0 : game.world);
+    const area = () => (game.inside ? (game.inside.porao ? 'fundo' : game.inside.id + '/' + game.inside.f) : game.castle === 'dentro' ? 'castelo' : 'rua');
+    // passagens subterrâneas, duelo e torre são só de quem entrou
+    const sozinho = () => game.duel || game.tower || (game.inside && game.inside.porao);
+    /* ----- entradas: só abrem com os dois na porta ----- */
+    let quer = null, // a entrada em que eu estou esperando
+      querAmigo = null,
+      castelo = null, // castelo do chefe segundo o dono
+      pedeSair = false;
+    const placaEspera = document.createElement('div');
+    placaEspera.style.cssText =
+      'position:absolute;left:50%;top:32%;transform:translateX(-50%);z-index:60;display:none;background:#180a1ee8;color:#ffe9b0;border:2px solid #c9892f;border-radius:4px;padding:10px 16px;font-weight:900;text-align:center;pointer-events:none;width:max-content;max-width:80%';
+    document.getElementById('app').appendChild(placaEspera);
+    const online = () => !!(con && con.open);
+    window.__juntos = (chave, limite) => {
+      window.__convidado = online() && papel === 'convidado';
+      if (!online() || game.duel || game.tower) return true;
+      if (papel === 'convidado' && chave === 'chefe' && castelo === 'dentro') return true;
+      quer = { chave, t: performance.now() };
+      if (papel === 'dono' && querAmigo === chave) return true;
+      game.player.x = Math.min(game.player.x, limite);
+      return false;
+    };
+    const entrarPorta = useDoor;
+    useDoor = function () {
+      if (!online() || !game.on) return entrarPorta();
+      const n = game.inside;
+      if (n && n.exp && papel === 'convidado') {
+        pedeSair = true;
+        return;
+      }
+      const d = !n && !game.boss && !game.tower && !game.duel && doorHere();
+      if (!d) return entrarPorta();
+      quer = { chave: 'porta' + d.i, porta: d.i, x: game.player.x + game.world };
+      if (papel === 'dono' && querAmigo === quer.chave) {
+        quer = null;
+        entrarPorta();
+      }
+    };
+    function espera() {
+      const p = game.player;
+      if (quer) {
+        const saiu = quer.porta !== undefined ? game.inside || Math.abs(p.x + game.world - quer.x) > 70 : performance.now() - quer.t > 250;
+        if (saiu || !online()) quer = null;
+        else if (papel === 'dono' && quer.porta !== undefined && querAmigo === quer.chave && doorHere()) {
+          quer = null;
+          entrarPorta();
+        }
+      }
+      const texto = !online() || !game.on ? '' : quer ? '⏳ ESPERE O JOGADOR...' : querAmigo ? '🚪 SEU AMIGO ESTÁ ESPERANDO NA ENTRADA' : '';
+      placaEspera.textContent = texto;
+      placaEspera.style.display = texto ? 'block' : 'none';
+    }
+    setInterval(espera, 100);
     const lerSala = () => {
         try {
           return JSON.parse(localStorage.getItem('trueAlphaSala'));
@@ -25741,11 +25800,18 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
           });
         else aviso('CONECTADO! Esperando o amigo começar a partida...');
         corrida = null;
+        seq = recebido = 0;
+        parado = false;
+        quer = querAmigo = castelo = null;
+        window.__convidado = papel === 'convidado';
+        vistos.clear();
         moedas = data.coins;
       });
       c.on('data', (t) => receber(JSON.parse(t)));
       c.on('close', () => {
         con = amigo = null;
+        quer = querAmigo = castelo = null;
+        window.__convidado = false;
         vistos.clear();
         toast('AMIGO DESCONECTOU');
         const sl = lerSala();
@@ -25880,8 +25946,16 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       if (!codigo) peer.on('connection', (c) => (con ? c.close() : ligar(c)));
     };
     function receber(m) {
-      if (m.eu) amigo = m.eu;
+      if ('eu' in m) {
+        const antes = amigo;
+        amigo = m.eu;
+        // guarda onde o amigo estava desenhado, para deslizar até a nova posição
+        if (amigo) amigo.vx0 = antes && antes.area === amigo.area ? antes.vx0 : amigo.x;
+      }
+      if ('quer' in m) querAmigo = m.quer;
       if (papel === 'dono') {
+        if (m.seq) recebido = m.seq;
+        if (m.sair && game.inside && game.inside.exp) window.__exp.sai(false);
         for (const [id, d] of m.dano || []) {
           const e = game.boss && game.boss.nid === id ? game.boss : game.enemies.find((x) => x.nid === id);
           if (!e) continue;
@@ -25907,6 +25981,8 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         save();
         updateHud();
       }
+      if (m.parado && !parado) toast('ESPERANDO SEU AMIGO...');
+      parado = !!m.parado;
       if (!m.jogo) return;
       const j = m.jogo;
       // a dificuldade é a do dono; a do convidado volta quando ele sai da sala
@@ -25925,20 +26001,36 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         const painel = document.getElementById('panel');
         if (painel) painel.style.display = 'none';
       }
+      if (sozinho()) return;
       game.spawn = 999;
       game.wave = j.wave;
-      // entra e sai das casas junto com o dono
-      if (j.casa && !game.inside && !game.boss) {
-        game.player.x = j.casa.i * 640 + 321;
-        useDoor();
-        if (game.inside) game.inside.junto = true;
-      } else if (!j.casa && game.inside) {
-        if (!game.inside.junto) return;
-        useDoor();
+      // entra, muda de sala e sai das estruturas junto com o dono
+      castelo = j.castle;
+      if (j.exp) {
+        if (!(game.inside && game.inside.id === j.exp.id)) {
+          if (game.inside) window.__exp.sai(false);
+          quer = null;
+          window.__exp.invade(j.exp.kind, j.exp.id.slice(j.exp.id.indexOf(':') + 1), {});
+          game.inside.f = -1;
+        }
+        const n = game.inside;
+        if (n.f !== j.exp.f) {
+          n.f = j.exp.f;
+          window.__exp.andar();
+          n.fila = []; // os inimigos vêm do dono
+          vistos.clear();
+        }
+        if (j.exp.chave) n.chave = true;
+      } else if (game.inside && game.inside.exp) {
+        window.__exp.sai(!!j.feitos[game.inside.id]);
       }
+      game.subPorta = j.porta === null ? null : { x: j.porta };
+      game.subFeito = j.subFeito;
       if (j.castle && !game.castle) openCastle();
       game.liberado = true;
-      if (j.castle === 'dentro') {
+      if (j.exp) {
+        // dentro de uma estrutura o castelo lá de fora não importa
+      } else if (j.castle === 'dentro') {
         if (game.castle !== 'dentro') {
           // chega na porta: o próprio jogo faz a entrada no castelo
           game.castle = 'porta';
@@ -25955,9 +26047,17 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       } else if (!j.chefe) hud.style.display = 'none';
       const copia = (dados) => {
         let v = vistos.get(dados.nid);
-        if (!v) vistos.set(dados.nid, (v = { o: {}, hp: dados.hp }));
+        if (!v) vistos.set(dados.nid, (v = { o: {}, hp: dados.hp, novo: 0, pend: [], x: null }));
+        else v.novo += Math.max(0, v.hp - v.o.hp);
+        // desconta o dano que o dono ainda não recebeu, senão a vida "volta"
+        v.pend = v.pend.filter(([n]) => n > j.ack);
+        const falta = v.pend.reduce((t, [, d]) => t + d, v.novo);
         Object.assign(v.o, dados);
-        v.hp = dados.hp;
+        v.o.hp = v.hp = dados.hp - falta;
+        v.alvo = dados.x + j.cam;
+        if (v.x === null) v.x = v.alvo;
+        v.o.x = v.x - camera();
+        if (v.o.sub && !v.o.tiros) v.o.tiros = [];
         return v.o;
       };
       game.enemies = j.inimigos.map(copia);
@@ -25991,13 +26091,36 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       game.player.inv = 3;
       toast('SEU AMIGO TE LEVANTOU!');
     };
+    // o convidado desliza os inimigos até onde o dono diz que eles estão
+    const antesUpdate = update;
+    update = function (dt) {
+      antesUpdate(dt);
+      if (papel !== 'convidado' || !con || !game.on || sozinho()) return;
+      const k = Math.min(1, dt * 18),
+        c = camera();
+      for (const e of game.boss ? [...game.enemies, game.boss] : game.enemies) {
+        const v = vistos.get(e.nid);
+        if (!v) continue;
+        v.x = Math.abs(v.alvo - v.x) > 250 ? v.alvo : v.x + (v.alvo - v.x) * k;
+        e.x = v.x - c;
+      }
+    };
     setInterval(() => {
       window.__online = !!(con && con.open);
       if (!con || !con.open) return;
+      window.__convidado = papel === 'convidado';
+      // rede engasgada: pula o envio em vez de formar fila (isso vira atraso)
+      if (con.dataChannel && con.dataChannel.bufferedAmount > 16384) return;
       game.liberado = true;
       const p = game.player,
-        m = { eu: game.on && p ? { i: data.hero, x: p.x, y: p.y, face: p.face || 1, walk: p.walk, attack: p.attack, deus: heroLv(data.hero) >= 10, andando: !!game.dir || Math.abs(p.vx || 0) > 40 } : null };
+        m = { eu: game.on && p ? { area: area(), i: data.hero, x: p.x + camera(), y: p.y, face: p.face || 1, walk: p.walk, attack: p.attack, deus: heroLv(data.hero) >= 10, andando: !!game.dir || Math.abs(p.vx || 0) > 40 } : null };
+      m.quer = quer ? quer.chave : null;
+      if (pedeSair) {
+        m.sair = true;
+        pedeSair = false;
+      }
       if (papel === 'dono') {
+        m.parado = !game.on && !game.paused;
         const sl = lerSala();
         if (game.on && p && sl) {
           if (retomar) {
@@ -26013,16 +26136,21 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         if (data.coins > moedas) m.moedas = data.coins - moedas;
         moedas = data.coins;
         // passagens fundas (porão, masmorras) são só de quem entrou
-        if (game.on && p && !(game.inside && (game.inside.exp || game.inside.porao))) {
+        if (game.on && p && !sozinho()) {
           for (const e of game.boss ? [...game.enemies, game.boss] : game.enemies) e.nid = e.nid || nid++;
           m.jogo = {
             run: game.run,
+            cam: camera(),
+            porta: game.subPorta ? game.subPorta.x : null,
+            subFeito: !!game.subFeito,
+            feitos: data.exp || {},
+            exp: game.inside && game.inside.exp ? { kind: game.inside.kind, id: game.inside.id, f: game.inside.f, chave: !!game.inside.chave } : null,
+            ack: recebido,
             stage: data.stage,
             diff: data.diff ?? 1,
             wave: game.wave,
             castle: game.castle || null,
             gate: game.gate,
-            casa: game.inside && game.inside.i !== undefined ? { i: game.inside.i, crypt: !!game.inside.crypt } : null,
             placa: game.boss ? document.getElementById('bossHud').innerHTML : '',
             inimigos: game.enemies.map(limpo),
             chefe: limpo(game.boss),
@@ -26031,20 +26159,26 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
       } else {
         // dano feito aqui = o quanto a vida caiu desde a última atualização do dono
         m.dano = [];
-        for (const [id, v] of vistos)
-          if (v.o.hp < v.hp) {
-            m.dano.push([id, v.hp - v.o.hp]);
+        for (const [id, v] of vistos) {
+          const d = v.novo + Math.max(0, v.hp - v.o.hp);
+          if (d > 0) {
+            m.seq = m.seq || ++seq;
+            m.dano.push([id, d]);
+            v.pend.push([m.seq, d]);
+            v.novo = 0;
             v.hp = v.o.hp;
           }
+        }
       }
       manda(m);
-    }, 66);
+    }, 50);
     const antesHeroi = drawHero;
     drawHero = function (p, t) {
-      if (con && amigo) {
+      if (con && amigo && amigo.area === area()) {
         const a = amigo;
+        a.vx0 = Math.abs(a.x - a.vx0) > 250 ? a.x : a.vx0 + (a.x - a.vx0) * 0.35;
         ctx.save();
-        ctx.translate(a.x, a.y);
+        ctx.translate(a.vx0 - camera(), a.y);
         ctx.scale(a.face, 1);
         skinApoio(a.i, a.deus, a.andando, a.attack > 0);
         ctx.restore();
