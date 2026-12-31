@@ -1999,6 +1999,7 @@ addEventListener('error', (e) => {
   top: 14% !important;
 }
 </style>
+<style>.taSala{flex-flow:row wrap!important;align-content:safe center!important;overflow:auto;padding:8px;box-sizing:border-box}.taSala>b,.taSala>small{width:100%}.taSala>div{line-height:0}.taSala button{width:auto!important;height:auto!important;min-height:0!important;margin:0!important;padding:10px 14px!important;font-size:12px!important;color:#fff1d4!important;background:linear-gradient(#43207a,#1f0b42)!important;border:2px solid #e3bd74!important;border-radius:8px!important}</style>
 </head>
 <body>
 <noscript><div style="position:fixed;inset:0;z-index:999;background:#120d18;color:#ffe29a;display:flex;align-items:center;justify-content:center;padding:28px;text-align:center;font:bold 18px/1.6 sans-serif">O jogo não consegue rodar nesta janela porque o JavaScript está desligado.<br><br>Abra pelo link publicado (GitHub Pages) ou em um navegador que execute o arquivo.</div></noscript>
@@ -25906,6 +25907,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         link = web ? location.href.split(/[?#]/)[0] + '?sala=' + cod : '',
         tela = (aviso(), document.createElement('div'));
       tela.dataset.convite = 1;
+      tela.className = 'taSala';
       tela.style.cssText =
         'position:fixed;inset:0;z-index:99;background:#000d;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center';
       tela.innerHTML = '<b style="font-size:22px">SALA ' + cod + '</b><div style="background:#fff;padding:8px" hidden></div><small></small>';
