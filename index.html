@@ -25946,13 +25946,13 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
         bt.onclick(convite[1]);
       }, 1500);
     bt.onclick = async (ev) => {
-      const chamado = /^\d{6}$/.test(ev) ? ev : '';
+      const chamado = /^\d{6}$/.test(ev) ? ev : '', nova = ev === 'nova';
       if (papel === 'dono' && !con) return convidar(lerSala().codigo);
       if (papel) return;
       const salva = lerSala(),
         continuar =
-          !chamado && salva && confirm('Continuar a sala ' + salva.codigo + (salva.papel === 'dono' ? ' (fase ' + (salva.stage + 1) + ')' : '') + '?');
-      let codigo = chamado
+          !chamado && !nova && salva && confirm('Continuar a sala ' + salva.codigo + (salva.papel === 'dono' ? ' (fase ' + (salva.stage + 1) + ')' : '') + '?');
+      let codigo = chamado || nova
         ? chamado
         : continuar
           ? salva.papel === 'dono' ? '' : salva.codigo
@@ -26000,6 +26000,8 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
           if (!continuar) gravarSala({ codigo: meu, papel: 'dono', stage: data.stage, wave: 0 });
           else data.stage = salva.stage;
           bt.textContent = 'SALA ' + meu;
+          window.taAoAbrir?.(meu);
+          window.taAoAbrir = null;
           convidar(meu);
         }
       });
@@ -26012,6 +26014,13 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
           if (velha) velha.close();
         });
     };
+    window.taConvidar = (enviar) => {
+      if (papel === 'dono') return enviar(lerSala().codigo);
+      if (papel) return false;
+      window.taAoAbrir = enviar;
+      bt.onclick('nova');
+    };
+    window.taEntrar = (codigo) => (papel ? false : (bt.onclick(codigo), true));
     function receber(m) {
       if ('eu' in m) {
         const antes = amigo;
@@ -29251,12 +29260,25 @@ const obj = (t) => { try { return JSON.parse(t) || {}; } catch (e) { return {}; 
 const anotar = (uid, save) => { try { localStorage.setItem(META, JSON.stringify({ uid, save })); } catch (e) {} };
 
 const bt = document.createElement('button');
-bt.style.cssText = 'position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:30;font-size:11px;padding:6px 10px;display:none';
-bt.textContent = 'Entrar com Google';
+bt.style.cssText = 'position:absolute;right:10px;bottom:48px;z-index:50;font-size:11px;padding:6px 10px;display:none';
+bt.textContent = '🔑 Entrar';
+const am = document.createElement('button');
+am.textContent = '👥 Amigos';
+const estilo = document.createElement('style');
+estilo.textContent = '#app#app button.taBt,#app#app button#btOnline{position:absolute!important;width:14%!important;height:10%!important;min-height:0!important;margin:0!important;padding:0!important;transform:none!important;font-size:11px!important;font-weight:900;color:#fff1d4!important;background:linear-gradient(#43207a,#1f0b42)!important;border:2px solid #e3bd74!important;border-radius:8px!important}#app#app button.taBt{left:1.2%!important;right:auto!important;top:44%!important;bottom:auto!important;z-index:30}#app#app button.taBt.am{top:56%!important}#app#app button#btOnline{right:1.2%!important;bottom:2%!important}';
+document.head.appendChild(estilo);
+bt.className = 'taBt';
+am.className = 'taBt am';
+am.style.display = 'none';
+document.getElementById('app').appendChild(am);
+let social = null;
 document.getElementById('app').appendChild(bt);
 setInterval(() => {
   const online = document.getElementById('btOnline');
-  bt.style.display = online && online.style.display === 'block' ? 'block' : 'none';
+  const noMenu = online && online.style.display === 'block';
+  bt.style.display = noMenu ? 'block' : 'none';
+  am.style.display = noMenu && social ? 'block' : 'none';
+  if (noMenu && social) social.convite();
 }, 200);
 
 const aviso = (texto, opcoes = [['OK']]) =>
@@ -29335,7 +29357,11 @@ async function iniciar() {
   A.onAuthStateChanged(auth, async (u) => {
     user = u;
     pronto = false;
-    bt.textContent = u ? 'Sair de ' + (u.displayName || 'Google').split(' ')[0] : 'Entrar com Google';
+    bt.textContent = u ? '🚪 Sair' : '🔑 Entrar';
+    social?.fim();
+    social = null;
+    if (u) amigos(D, db, u).then((a) => { if (user === u) social = a; else a.fim(); })
+      .catch(() => aviso('Os amigos não carregaram. Confira as regras do banco no Firebase.'));
     if (!u) return;
     try {
       await juntar(u);
@@ -29349,6 +29375,7 @@ async function iniciar() {
   return async () => {
     if (user) {
       await enviar();
+      await social?.sair().catch(() => {});
       return A.signOut(auth);
     }
     try {
@@ -29370,5 +29397,113 @@ bt.onclick = () => {
   if (clicar) clicar();
   else aviso(location.protocol.startsWith('http') ? 'Sem conexão com o login. Confira a internet e reabra o jogo.' : 'O login só funciona abrindo o jogo pelo link do GitHub.');
 };
+
+am.onclick = () => social?.abrir();
+
+async function amigos(D, db, u) {
+  const r = (c) => D.ref(db, c), eu = u.uid, nome = (u.displayName || 'Jogador').split(' ')[0].slice(0, 16);
+  let codigo = (await D.get(r('users/' + eu + '/codigo'))).val();
+  for (let i = 0; !codigo && i < 5; i++) {
+    const c = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X');
+    try {
+      await D.set(r('codes/' + c), eu);
+      await D.set(r('users/' + eu + '/codigo'), c);
+      codigo = c;
+    } catch (e) {}
+  }
+  if (!codigo) throw new Error('codigo');
+  const eud = r('people/' + eu), lista = new Map(), ouvintes = [], porAmigo = new Map();
+  let painel = null, pedidos = {}, perguntando = false;
+
+  ouvintes.push(D.onValue(r('.info/connected'), async (s) => {
+    if (!s.val()) return;
+    await D.onDisconnect(eud).update({ online: false });
+    D.update(eud, { nome, online: true });
+  }));
+
+  function desenhar() {
+    if (!painel) return;
+    painel.replaceChildren();
+    const item = (tag, texto, clique) => {
+      const e = document.createElement(tag);
+      e.textContent = texto;
+      if (clique) {
+        e.onclick = clique;
+        e.style.cssText = 'padding:8px 12px;margin:0 4px;font:900 12px system-ui;color:#fff1d4;background:linear-gradient(#43207a,#1f0b42);border:2px solid #e3bd74;border-radius:8px';
+      }
+      return e;
+    };
+    painel.append(item('b', '👥 Seu código: ' + codigo), item('button', '➕ Adicionar amigo', adicionar));
+    for (const [uid, p] of lista) {
+      const linha = item('div', '');
+      linha.append((p.online ? '🟢 ' : '⚫ ') + (p.nome || 'Amigo') + ' ');
+      if (p.online) linha.append(item('button', '⚔ Convidar', () => convidar(uid)));
+      linha.append(item('button', '✕', () => remover(uid)));
+      painel.append(linha);
+    }
+    if (!lista.size) painel.append(item('div', 'Mande seu código a um amigo, ou adicione o dele.'));
+    painel.append(item('button', 'Fechar', fechar));
+  }
+  const fechar = () => { painel?.remove(); painel = null; };
+
+  ouvintes.push(D.onValue(r('friends/' + eu), (s) => {
+    const agora = s.val() || {};
+    for (const [uid, parar] of porAmigo) if (!agora[uid]) { parar(); porAmigo.delete(uid); lista.delete(uid); }
+    for (const uid in agora) {
+      if (porAmigo.has(uid)) continue;
+      porAmigo.set(uid, D.onValue(r('people/' + uid), (p) => { lista.set(uid, p.val() || {}); desenhar(); }, () => {}));
+    }
+    desenhar();
+  }));
+  ouvintes.push(D.onValue(r('invites/' + eu), (s) => (pedidos = s.val() || {})));
+
+  async function adicionar() {
+    const c = (prompt('Código do amigo:') || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(c)) return;
+    try {
+      const uid = (await D.get(r('codes/' + c))).val();
+      if (!uid || uid === eu) return aviso('Código não encontrado.');
+      await D.set(r('friends/' + eu + '/' + uid), true);
+      await D.set(r('friends/' + uid + '/' + eu), true);
+    } catch (e) { aviso('Não deu para adicionar.'); }
+  }
+  function remover(uid) {
+    if (!confirm('Remover este amigo?')) return;
+    D.remove(r('friends/' + uid + '/' + eu)).catch(() => {});
+    D.remove(r('friends/' + eu + '/' + uid));
+  }
+  function convidar(uid) {
+    fechar();
+    const ok = window.taConvidar?.((sala) =>
+      D.set(r('invites/' + uid + '/' + eu), { nome, sala: String(sala), quando: D.serverTimestamp() })
+        .catch(() => aviso('O convite não foi enviado.')));
+    if (ok === false) aviso('Você já está numa sala. Reabra o jogo para convidar.');
+  }
+
+  return {
+    abrir() {
+      fechar();
+      painel = document.createElement('div');
+      painel.style.cssText = 'position:fixed;inset:0;z-index:998;background:#0d0618f2;display:flex;flex-direction:column;gap:10px;align-items:center;overflow:auto;padding:16px;color:#ffe29a;font:700 14px system-ui';
+      document.body.appendChild(painel);
+      desenhar();
+    },
+    async convite() {
+      const de = Object.keys(pedidos)[0];
+      if (!de || perguntando) return;
+      const p = pedidos[de];
+      perguntando = true;
+      delete pedidos[de];
+      D.remove(r('invites/' + eu + '/' + de)).catch(() => {});
+      if (Date.now() - p.quando < 300000 && await aviso(p.nome + ' chamou você para jogar!', [['⚔ Entrar', true], ['Agora não', false]])) {
+        fechar();
+        if (!window.taEntrar?.(p.sala)) aviso('Você já está numa sala. Reabra o jogo e peça outro convite.');
+      }
+      perguntando = false;
+    },
+    fim() { fechar(); ouvintes.forEach((p) => p()); porAmigo.forEach((p) => p()); },
+    sair: () => D.update(eud, { online: false }),
+  };
+}
 </script>
 </body></html>
