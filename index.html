@@ -2228,6 +2228,7 @@ const skinDe = (e) => (e.type === 'zombie' && (e.gob ?? (e.gob = Math.random() <
     return d;
   }
   function save() {
+    if (window.taTravaSave) return;
     try {
       localStorage.setItem('trueAlphaSaveV2', JSON.stringify(data));
     } catch (e) {}
@@ -25766,6 +25767,7 @@ ${C} button.ctrl.espera small{display:block;position:absolute;inset:4px;margin:0
     const bt = document.createElement('button');
     bt.style.cssText = 'position:absolute;right:10px;bottom:10px;z-index:50;font-size:11px;padding:6px 10px';
     bt.textContent = '🌐 ONLINE';
+    bt.id = 'btOnline';
     document.getElementById('app').appendChild(bt);
     // só aparece depois da abertura, para ela não ficar por cima do jogo
     const noMenu = () => {
@@ -29234,5 +29236,139 @@ try {
     if ((window.data || {}).hero === i) voz(String(i));
   };
 })();
+</script>
+<script type="module">
+const CHAVE = 'trueAlphaSaveV2', META = 'trueAlphaNuvem', BASE = 'https://www.gstatic.com/firebasejs/13.5.1/';
+const config = {
+  apiKey: 'AIzaSyDYDw4_Y9UL2Gj4KYc0wBRh3EEyOexQj-s',
+  authDomain: 'true-alpha.firebaseapp.com',
+  databaseURL: 'https://true-alpha-default-rtdb.firebaseio.com',
+  projectId: 'true-alpha',
+  appId: '1:106198467358:web:9350da8a29cdbe2bd83f0f',
+};
+const ler = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const obj = (t) => { try { return JSON.parse(t) || {}; } catch (e) { return {}; } };
+const anotar = (uid, save) => { try { localStorage.setItem(META, JSON.stringify({ uid, save })); } catch (e) {} };
+
+const bt = document.createElement('button');
+bt.style.cssText = 'position:absolute;left:8px;top:50%;transform:translateY(-50%);z-index:30;font-size:11px;padding:6px 10px;display:none';
+bt.textContent = 'Entrar com Google';
+document.getElementById('app').appendChild(bt);
+setInterval(() => {
+  const online = document.getElementById('btOnline');
+  bt.style.display = online && online.style.display === 'block' ? 'block' : 'none';
+}, 200);
+
+const aviso = (texto, opcoes = [['OK']]) =>
+  new Promise((ok) => {
+    const f = document.createElement('div');
+    f.style.cssText = 'position:fixed;inset:0;z-index:999;background:#000d;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;padding:20px;text-align:center;color:#ffe29a;font:700 15px system-ui';
+    const p = document.createElement('div');
+    p.style.whiteSpace = 'pre-line';
+    p.textContent = texto;
+    f.appendChild(p);
+    for (const [rotulo, valor] of opcoes) {
+      const b = document.createElement('button');
+      b.textContent = rotulo;
+      b.style.cssText = 'padding:10px 16px;font:700 14px system-ui';
+      b.onclick = () => { f.remove(); ok(valor); };
+      f.appendChild(b);
+    }
+    document.body.appendChild(f);
+  });
+
+async function iniciar() {
+  const [{ initializeApp }, A, D] = await Promise.all(
+    ['firebase-app.js', 'firebase-auth.js', 'firebase-database.js'].map((n) => import(BASE + n)),
+  );
+  const app = initializeApp(config), auth = A.getAuth(app), db = D.getDatabase(app);
+  let user = null, pronto = false, enviando = false;
+  const lugar = (uid) => D.ref(db, 'users/' + uid + '/save');
+
+  async function enviar() {
+    const local = ler(CHAVE);
+    if (!user || !pronto || enviando || !local || obj(local).dev || obj(ler(META)).save === local) return;
+    enviando = true;
+    const uid = user.uid;
+    try {
+      await D.set(lugar(uid), { json: local, quando: D.serverTimestamp() });
+      anotar(uid, local);
+    } catch (e) {}
+    enviando = false;
+  }
+
+  function baixar(uid, nuvem) {
+    window.taTravaSave = true;
+    try {
+      localStorage.setItem(CHAVE, nuvem);
+      anotar(uid, nuvem);
+      location.reload();
+    } catch (e) {
+      window.taTravaSave = false;
+      aviso('Não deu para carregar o progresso neste aparelho.');
+    }
+  }
+
+  async function juntar(u) {
+    const foto = await D.get(lugar(u.uid));
+    const nuvem = foto.exists() ? foto.val().json : null;
+    const local = ler(CHAVE), meta = obj(ler(META));
+    if (obj(local).dev) return aviso('Desligue o modo DEV para usar a nuvem.');
+    if (nuvem && nuvem !== local) {
+      const mesmo = meta.uid === u.uid;
+      if (!local || (mesmo && meta.save === local)) return baixar(u.uid, nuvem);
+      if (!(mesmo && meta.save === nuvem)) {
+        const resumo = (t) => 'nível ' + (obj(t).level || 1) + ', ' + (obj(t).coins || 0) + ' moedas, fase ' + (obj(t).maxStage || 1);
+        const escolha = await aviso(
+          'Qual progresso você quer manter?\nO outro será apagado.\n\nNuvem: ' + resumo(nuvem) + '\nEste aparelho: ' + resumo(local),
+          [['Usar o da nuvem', 'nuvem'], ['Usar o deste aparelho', 'aqui']],
+        );
+        if (escolha === 'nuvem') return baixar(u.uid, nuvem);
+        anotar(u.uid, null);
+      }
+    }
+    if (nuvem && nuvem === local) anotar(u.uid, local);
+    pronto = true;
+    enviar();
+  }
+
+  A.onAuthStateChanged(auth, async (u) => {
+    user = u;
+    pronto = false;
+    bt.textContent = u ? 'Sair de ' + (u.displayName || 'Google').split(' ')[0] : 'Entrar com Google';
+    if (!u) return;
+    try {
+      await juntar(u);
+    } catch (e) {
+      aviso('Não consegui ler a nuvem, então nada foi alterado.\n' + (e.message || ''));
+    }
+  });
+  setInterval(enviar, 5000);
+  document.addEventListener('visibilitychange', enviar);
+
+  return async () => {
+    if (user) {
+      await enviar();
+      return A.signOut(auth);
+    }
+    try {
+      await A.signInWithPopup(auth, new A.GoogleAuthProvider());
+    } catch (e) {
+      if (e.code === 'auth/popup-closed-by-user') return;
+      aviso(
+        e.code === 'auth/unauthorized-domain'
+          ? 'Falta liberar este endereço no Firebase:\n' + location.hostname
+          : 'Não deu para entrar (' + (e.code || e.message) + ').',
+      );
+    }
+  };
+}
+
+let clicar = null;
+if (location.protocol.startsWith('http')) iniciar().then((f) => (clicar = f)).catch(() => {});
+bt.onclick = () => {
+  if (clicar) clicar();
+  else aviso(location.protocol.startsWith('http') ? 'Sem conexão com o login. Confira a internet e reabra o jogo.' : 'O login só funciona abrindo o jogo pelo link do GitHub.');
+};
 </script>
 </body></html>
